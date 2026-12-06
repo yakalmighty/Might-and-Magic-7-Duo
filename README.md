@@ -16,6 +16,20 @@ This download contains the open-source port. Bring the game data from your own i
 - **In-game quest guide.** Get an offline next-step suggestion from your location, quest flags, and inventory. Read active quests, browse online walkthroughs, or open the bundled offline PDF on the lower display.
 - **Quick save and quick load.** Bring over existing PC saves without replacing your handheld autosave or quicksaves by following the import steps.
 
+## Gameplay on Retroid Pocket Duo
+
+| Live map and gold | Combat and damage history | NPC dialogue |
+| --- | --- | --- |
+| [![Live map and gold](docs/gameplay/live-map.jpg)](docs/gameplay/live-map.jpg) | [![Combat and damage history](docs/gameplay/combat-history.jpg)](docs/gameplay/combat-history.jpg) | [![NPC dialogue](docs/gameplay/npc-dialogue.jpg)](docs/gameplay/npc-dialogue.jpg) |
+
+| Party creation | Tavern options | Inventory inspection |
+| --- | --- | --- |
+| [![Party creation](docs/gameplay/party-creation.jpg)](docs/gameplay/party-creation.jpg) | [![Tavern options](docs/gameplay/tavern.jpg)](docs/gameplay/tavern.jpg) | [![Inventory inspection](docs/gameplay/inventory.jpg)](docs/gameplay/inventory.jpg) |
+
+| Active quest guide | In-game walkthrough | Title screen |
+| --- | --- | --- |
+| [![Active quest guide](docs/gameplay/quest-guide.jpg)](docs/gameplay/quest-guide.jpg) | [![In-game walkthrough](docs/gameplay/walkthrough.jpg)](docs/gameplay/walkthrough.jpg) | [![Title screen](docs/gameplay/title-screen.jpg)](docs/gameplay/title-screen.jpg) |
+
 ## Install on Android
 
 1. Download and install the [ARM64 APK](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/download/v0.2.3/Might-and-Magic-7D-0.2.3-arm64.apk). Open the app to see the setup instructions if it cannot find your game files.
