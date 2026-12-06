@@ -16,6 +16,16 @@ class SdlGamepad: public PlatformGamepad {
     virtual std::string model() const override;
     virtual std::string serial() const override;
 
+#ifdef __ANDROID__
+    bool updateTrigger(SDL_GamepadAxis axis, bool pressed) {
+        bool &previous = axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER ? _leftTrigger : _rightTrigger;
+        if (previous == pressed)
+            return false;
+        previous = pressed;
+        return true;
+    }
+#endif
+
     SDL_JoystickID id() {
         return _id;
     }
@@ -24,4 +34,8 @@ class SdlGamepad: public PlatformGamepad {
     SdlPlatformSharedState *_state = nullptr;
     SDL_Gamepad *_gamepad = nullptr;
     SDL_JoystickID _id = 0;
+#ifdef __ANDROID__
+    bool _leftTrigger = false;
+    bool _rightTrigger = false;
+#endif
 };

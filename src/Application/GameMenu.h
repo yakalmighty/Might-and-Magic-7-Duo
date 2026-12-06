@@ -2,6 +2,8 @@
 
 #include <memory>
 
+#include "GUI/GUIEnums.h"
+
 namespace Io {
 class Mouse;
 } // namespace Io
@@ -11,7 +13,7 @@ class Menu {
     Menu();
     ~Menu();
 
-    void MenuLoop();
+    void MenuLoop(UIMessageType initialCommand = UIMSG_0);
 
  private:
      std::shared_ptr<Io::Mouse> mouse = nullptr;

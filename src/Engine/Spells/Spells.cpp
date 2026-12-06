@@ -16,6 +16,10 @@
 #include "Engine/TurnEngine/TurnEngine.h"
 #include "Engine/Spells/SpellEnumFunctions.h"
 
+#ifdef __ANDROID__
+#include "GUI/UI/UIStatusBar.h"
+#endif
+
 #include "Library/Serialization/Serialization.h"
 
 #include "Media/Audio/AudioPlayer.h"
@@ -868,6 +872,9 @@ void armageddonProgress() {
         int incomingDamage = actor.CalcMagicalDamageToActor(DAMAGE_MAGIC, outgoingDamage);
         if (incomingDamage > 0) {
             actor.hp -= incomingDamage;
+#ifdef __ANDROID__
+            recordHandheldHistory(fmt::format("Armageddon dealt {} damage to {}", incomingDamage, actor.GetDisplayName()));
+#endif
 
             if (actor.hp >= 0) {
                 Actor::AI_Pain(actor.id, Pid::character(0), 0);

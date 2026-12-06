@@ -21,6 +21,11 @@ class GUIWindow_CharacterRecord : public GUIWindow {
     void ShowInventoryTab();
     void ShowAwardsTab();
     void ToggleRingsOverlay();
+#ifdef __ANDROID__
+    static GUIWindow_CharacterRecord *handheldInventory();
+    void moveHandheldInventoryCursor(Pointi direction);
+    bool confirmHandheldEquip();
+#endif
 
     void clickAwardsUp();
     void clickAwardsDown();
@@ -48,6 +53,11 @@ class GUIWindow_CharacterRecord : public GUIWindow {
     std::string getAchievedAwardsString(int idx);
 
  private:
+#ifdef __ANDROID__
+    void drawHandheldInventoryFocus();
+    Pointi _inventoryFocus{};
+    int _inventoryHero = -1;
+#endif
     bool _awardsScrollBarCreated = false;
     int _awardsCharacterId = -1;
     int _startAwardElem = 0;

@@ -9,6 +9,11 @@
 #include <utility>
 #include <memory>
 
+#ifdef __ANDROID__
+#include <atomic>
+#include <jni.h>
+#endif
+
 #include "Arcomage/Arcomage.h"
 
 #include "Engine/AssetsManager.h"
@@ -294,7 +299,26 @@ bool IsWindowSwitchable() {
     return true;
 }
 
+#ifdef __ANDROID__
+static std::atomic<UIMessageType> handheldPauseCommand = UIMSG_0;
+
+extern "C" JNIEXPORT void JNICALL Java_org_openenroth_game_OpenEnroth_requestPauseCommand(
+        JNIEnv *, jclass, jint command) {
+    constexpr std::array commands = {UIMSG_Game_OpenLoadGameDialog, UIMSG_Game_OpenSaveGameDialog, UIMSG_StartNewGame};
+    if (command >= 0 && command < static_cast<jint>(commands.size()))
+        handheldPauseCommand.store(commands[command]);
+}
+#endif
+
 void Game::processQueuedMessages() {
+#ifdef __ANDROID__
+    UIMessageType pauseCommand = handheldPauseCommand.exchange(UIMSG_0);
+    if (pauseCommand != UIMSG_0 && current_screen_type == SCREEN_GAME && !pGUIWindow_CastTargetedSpell) {
+        engine->_messageQueue->clear();
+        _menu->MenuLoop(pauseCommand);
+        return;
+    }
+#endif
     bool playButtonSoundOnEscape = true;
 
     if (bDialogueUI_InitializeActor_NPC_ID) {
@@ -1590,6 +1614,9 @@ void Game::gameLoop() {
                 pMediaPlayer->PlayFullscreenMovie("losegame");
                 if (pMovie_Track)
                     pMediaPlayer->Unload();
+                // The death movie pauses the current track. Clear it so even a
+                // respawn in the same map can start the map music again.
+                pAudioPlayer->MusicStop();
                 ++pParty->uNumDeaths;
                 for (Character &character : pParty->pCharacters)
                     character.giveAward(AWARD_DEATHS);
@@ -1636,6 +1663,8 @@ void Game::gameLoop() {
                 }
                 animTimer->setPaused(false);
                 gameTimer->setPaused(false);
+
+                PlayLevelMusic();
 
                 Actor::InitializeActors();
 

@@ -8,6 +8,10 @@
 #include <utility>
 #include <vector>
 
+#ifdef __ANDROID__
+#include <filesystem>
+#endif
+
 #include "Engine/Engine.h"
 #include "Engine/EngineGlobals.h"
 #include "Engine/PartyPlacement.h"
@@ -66,6 +70,9 @@ void loadGame(std::string_view fileName) {
 
     // Move loaded state to global variables.
     *pParty = std::move(state.party);
+#ifdef __ANDROID__
+    clearHandheldHistory();
+#endif
     *gameTimer = std::move(state.eventTimer);
     *pActiveOverlayList = std::move(state.overlays);
     pNPCStats->pNPCData = std::move(state.npcData);
@@ -263,11 +270,49 @@ void saveNewGame() {
     saveGame(true, true, fmt::format("saves/{}", autosaveFileName), localization->str(LSTR_AUTOSAVE));
 }
 
+static std::string quickSaveName(int slot) {
+    return fmt::format("{}{}.mm7", quickSaveFileNamePrefix, slot);
+}
+
+#ifdef __ANDROID__
+static int latestQuickSaveSlot() {
+    constexpr int slotCount = 5;
+    int configured = engine->config->gameplay.QuickSavesCount.value();
+    int latest = configured;
+    std::filesystem::file_time_type latestTime{};
+    bool found = false;
+    bool hasTimestamp = false;
+
+    // Android may terminate the activity before the configuration is written.
+    // Use the file timestamps to recover the last slot across process restarts.
+    for (int offset = 0; offset < slotCount; ++offset) {
+        int slot = (configured + slotCount - offset) % slotCount;
+        std::string path = fmt::format("saves/{}", quickSaveName(slot));
+        if (!ufs->exists(path))
+            continue;
+
+        std::error_code error;
+        auto time = std::filesystem::last_write_time(ufs->displayPath(path), error);
+        if (!found || (!error && (!hasTimestamp || time > latestTime))) {
+            latest = slot;
+            latestTime = time;
+            found = true;
+            hasTimestamp = !error;
+        }
+    }
+    return latest;
+}
+#endif
+
 void quickSaveGame() {
     assert(engine->_currentLoadedMapId != MAP_ARENA); // Not Arena.
 
-    engine->config->gameplay.QuickSavesCount.cycleIncrement();
-    saveGame(false, false, fmt::format("saves/{}", getCurrentQuickSave()), localization->str(LSTR_QUICKSAVE));
+    auto &slot = engine->config->gameplay.QuickSavesCount;
+#ifdef __ANDROID__
+    slot.setValue(latestQuickSaveSlot());
+#endif
+    slot.cycleIncrement();
+    saveGame(false, false, fmt::format("saves/{}", quickSaveName(slot.value())), localization->str(LSTR_QUICKSAVE));
     engine->_statusBar->setEvent(LSTR_GAME_SAVED);
     pAudioPlayer->playUISound(SOUND_StartMainChoice02);
 }
@@ -286,5 +331,9 @@ void quickLoadGame() {
 }
 
 std::string getCurrentQuickSave() {
-    return fmt::format("{}{}.mm7", quickSaveFileNamePrefix, engine->config->gameplay.QuickSavesCount.value());
+#ifdef __ANDROID__
+    return quickSaveName(latestQuickSaveSlot());
+#else
+    return quickSaveName(engine->config->gameplay.QuickSavesCount.value());
+#endif
 }

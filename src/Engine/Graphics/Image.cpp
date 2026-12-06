@@ -19,7 +19,7 @@ std::unique_ptr<GraphicsImage> GraphicsImage::Create(RgbaImage image) {
     std::unique_ptr<GraphicsImage> result(new GraphicsImage());
     result->_size = image.size();
     result->_rgba = std::move(image);
-    result->_renderId = render->CreateTexture(*result->_rgba);
+    (void) result->renderId();
     return result;
 }
 
@@ -67,8 +67,10 @@ const std::string &GraphicsImage::name() {
 }
 
 [[nodiscard]] TextureRenderId GraphicsImage::renderId() {
-    if (!_renderId)
+    if (!_renderId || _textureGeneration != render->textureGeneration()) {
         _renderId = render->CreateTexture(rgba());
+        _textureGeneration = render->textureGeneration();
+    }
 
     return _renderId;
 }
@@ -77,6 +79,7 @@ void GraphicsImage::releaseRenderId() {
     if (!_renderId)
         return;
 
-    render->DeleteTexture(_renderId);
+    if (_textureGeneration == render->textureGeneration())
+        render->DeleteTexture(_renderId);
     _renderId = TextureRenderId();
 }

@@ -1,7 +1,14 @@
 #include "KeyboardInputHandler.h"
 
+#include <algorithm>
+#include <cmath>
 #include <memory>
 #include <string>
+
+#ifdef __ANDROID__
+#include <atomic>
+#include <jni.h>
+#endif
 
 #include "Engine/Graphics/Indoor.h"
 #include "Engine/Graphics/Weather.h"
@@ -13,6 +20,10 @@
 
 #include "GUI/GUIWindow.h"
 #include "GUI/GUIMessageQueue.h"
+#include "GUI/UI/Houses/Shops.h"
+#include "GUI/UI/UICharacter.h"
+#include "GUI/UI/UISaveLoad.h"
+#include "GUI/UI/UISpellbook.h"
 
 #include "InputEnumFunctions.h"
 #include "Mouse.h"
@@ -27,7 +38,7 @@ std::shared_ptr<Io::KeyboardInputHandler> keyboardInputHandler = nullptr;
 
 extern InputAction currently_selected_action_for_binding;  // 506E68
 
-static bool PartyDoTurnBasedAwareAction(PartyAction action) {
+static bool PartyDoTurnBasedAwareAction(PartyAction action, float strength = 1.0f) {
     if (pParty->bTurnBasedModeOn) {
         if (pTurnEngine->turn_stage == TE_WAIT ||
             pTurnEngine->turn_stage == TE_ATTACK ||
@@ -36,7 +47,7 @@ static bool PartyDoTurnBasedAwareAction(PartyAction action) {
 
         pTurnEngine->uActionPointsLeft -= 26;
     }
-    pPartyActionQueue->Add(action);
+    pPartyActionQueue->Add(action, strength);
     return true;
 }
 
@@ -325,6 +336,129 @@ void Io::KeyboardInputHandler::ProcessGameplayAction(InputAction action) {
 }
 
 //----- (0042FC4E) --------------------------------------------------------
+#ifdef __ANDROID__
+namespace {
+std::atomic<float> androidMoveX = 0;
+std::atomic<float> androidMoveY = 0;
+std::atomic<float> androidLookX = 0;
+std::atomic<float> androidLookY = 0;
+std::atomic<bool> androidSticksAvailable = false;
+}
+
+extern "C" JNIEXPORT void JNICALL Java_org_openenroth_game_OpenEnroth_setHandheldSticks(
+        JNIEnv *, jclass, jfloat moveX, jfloat moveY, jfloat lookX, jfloat lookY) {
+    androidMoveX.store(moveX);
+    androidMoveY.store(moveY);
+    androidLookX.store(lookX);
+    androidLookY.store(lookY);
+    androidSticksAvailable.store(true);
+}
+
+bool Io::KeyboardInputHandler::setHandheldAxis(PlatformKey axis, float value) {
+    switch (axis) {
+    case PlatformKey::KEY_GAMEPAD_LEFTSTICK_RIGHT: _moveX = value; return true;
+    case PlatformKey::KEY_GAMEPAD_LEFTSTICK_DOWN: _moveY = value; return true;
+    case PlatformKey::KEY_GAMEPAD_RIGHTSTICK_RIGHT: _lookX = value; return true;
+    case PlatformKey::KEY_GAMEPAD_RIGHTSTICK_DOWN: _lookY = value; return true;
+    default: return false;
+    }
+}
+
+void Io::KeyboardInputHandler::resetHandheldSticks() {
+    androidSticksAvailable.store(false);
+    androidMoveX.store(0);
+    androidMoveY.store(0);
+    androidLookX.store(0);
+    androidLookY.store(0);
+    _moveX = _moveY = _lookX = _lookY = 0;
+    _menuStickDirection = {};
+}
+
+Pointi Io::KeyboardInputHandler::pollHandheldMenuDirection() {
+    bool useAndroidAxes = androidSticksAvailable.load();
+    float x = useAndroidAxes ? androidMoveX.load() : _moveX;
+    float y = useAndroidAxes ? androidMoveY.load() : _moveY;
+    if (std::max(std::abs(x), std::abs(y)) < 0.5f) {
+        _menuStickDirection = {};
+        return {};
+    }
+
+    Pointi direction = std::abs(x) > std::abs(y)
+        ? Pointi(x < 0 ? -1 : 1, 0) : Pointi(0, y < 0 ? -1 : 1);
+    auto now = std::chrono::steady_clock::now();
+    bool changed = direction != _menuStickDirection;
+    if (!changed && now < _menuStickRepeat)
+        return {};
+    _menuStickDirection = direction;
+    _menuStickRepeat = now + std::chrono::milliseconds(changed ? 500 : 165);
+    return direction;
+}
+
+void Io::KeyboardInputHandler::applyHandheldSticks() {
+    bool useAndroidAxes = androidSticksAvailable.load();
+    float moveX = useAndroidAxes ? androidMoveX.load() : _moveX;
+    float moveY = useAndroidAxes ? androidMoveY.load() : _moveY;
+    if (GUIWindow_SaveLoad::handheldSaveLoad())
+        return; // Save/load screens also run outside the gameplay loop and poll when drawn.
+    if (auto *spellbook = GUIWindow_Spellbook::handheldSpellbook()) {
+        Pointi direction = pollHandheldMenuDirection();
+        if (direction != Pointi{})
+            spellbook->moveHandheldFocus(direction);
+        return;
+    }
+    auto *shop = GUIWindow_Shop::handheldWares();
+    auto *inventory = GUIWindow_CharacterRecord::handheldInventory();
+    if (shop || inventory) {
+        Pointi direction = pollHandheldMenuDirection();
+        if (direction != Pointi{}) {
+            if (shop)
+                shop->moveHandheldCursor(direction);
+            else
+                inventory->moveHandheldInventoryCursor(direction);
+        }
+        return;
+    }
+    _menuStickDirection = {};
+    if (current_screen_type != SCREEN_GAME || gameTimer->isPaused())
+        return;
+
+    auto normalizedStick = [](float x, float y) {
+        constexpr float deadZone = 0.18f;
+        float length = std::hypot(x, y);
+        if (length <= deadZone)
+            return Vec2f();
+        float scale = (std::min(length, 1.0f) - deadZone) / ((1 - deadZone) * length);
+        return Vec2f(x * scale, y * scale);
+    };
+    Vec2f look = normalizedStick(useAndroidAxes ? androidLookX.load() : _lookX,
+                                 useAndroidAxes ? androidLookY.load() : _lookY);
+    if (std::abs(look.x) > 0.15f)
+        pPartyActionQueue->Add(look.x < 0 ? PARTY_TurnLeft : PARTY_TurnRight);
+    if (look.y != 0) {
+        float dt = std::min(animTimer->dt().realtimeMilliseconds(), int64_t(50)) / 1000.0f;
+        mouse->ApplyMouseLook(0, look.y * 180 * dt);
+    }
+
+    Vec2f move = normalizedStick(moveX, moveY);
+    // In turn-based mode, preserve movement costs and the discrete move distance.
+    if (pParty->bTurnBasedModeOn) {
+        if (std::max(std::abs(move.x), std::abs(move.y)) < 0.4f)
+            return;
+        if (std::abs(move.x) > std::abs(move.y))
+            move = Vec2f(std::copysign(1.0f, move.x), 0);
+        else
+            move = Vec2f(0, std::copysign(1.0f, move.y));
+    }
+    bool running = pParty->uFlags2 & PARTY_FLAGS_2_RUNNING;
+    if (move.y < 0)
+        PartyDoTurnBasedAwareAction(running ? PARTY_RunForward : PARTY_WalkForward, -move.y);
+    else if (move.y > 0)
+        PartyDoTurnBasedAwareAction(running ? PARTY_RunBackward : PARTY_WalkBackward, move.y);
+    if (move.x != 0)
+        PartyDoTurnBasedAwareAction(move.x < 0 ? PARTY_StrafeLeft : PARTY_StrafeRight, std::abs(move.x));
+}
+#endif
+
 void Io::KeyboardInputHandler::GenerateInputActions() {
     if (!engine->config->settings.AlwaysRun.value()) {
         if (IsRunKeyToggled()) {
@@ -340,6 +474,9 @@ void Io::KeyboardInputHandler::GenerateInputActions() {
         }
     }
 
+#ifdef __ANDROID__
+    applyHandheldSticks();
+#endif
     GenerateActions(gameTimer->isPaused());
 }
 

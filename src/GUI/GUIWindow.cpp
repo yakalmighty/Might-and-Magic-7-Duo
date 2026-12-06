@@ -8,8 +8,14 @@
 #include <memory>
 #include <vector>
 
+#ifdef __ANDROID__
+#include <mutex>
+#include <jni.h>
+#endif
+
 #include "Engine/Engine.h"
 #include "Engine/EngineGlobals.h"
+#include "Engine/HandheldGuide.h"
 #include "Engine/AssetsManager.h"
 #include "Engine/EngineCallObserver.h"
 #include "Engine/Objects/Decoration.h"
@@ -127,11 +133,36 @@ constinit const IndexedArray<Color, CHARACTER_BUFF_FIRST, CHARACTER_BUFF_LAST> u
 
 void SetCurrentMenuID(MenuType uMenu) {
     sCurrentMenuID = uMenu;
+#ifdef __ANDROID__
+    if (uMenu == MENU_MAIN || uMenu == MENU_CREATEPARTY)
+        clearHandheldGuide();
+#endif
 }
 
 MenuType GetCurrentMenuID() {
     return sCurrentMenuID;
 }
+
+#ifdef __ANDROID__
+bool handheldMenuScreen() {
+    switch (current_screen_type) {
+    case SCREEN_SPELL_BOOK:
+    case SCREEN_BOOKS:
+    case SCREEN_REST:
+    case SCREEN_CHARACTERS:
+    case SCREEN_QUICK_REFERENCE:
+    case SCREEN_MENU:
+    case SCREEN_OPTIONS:
+    case SCREEN_VIDEO_OPTIONS:
+    case SCREEN_KEYBOARD_OPTIONS:
+    case SCREEN_SAVEGAME:
+    case SCREEN_LOADGAME:
+        return true;
+    default:
+        return false;
+    }
+}
+#endif
 
 bool PauseGameDrawing() {
     if (current_screen_type != SCREEN_GAME &&
@@ -316,6 +347,13 @@ void GUIWindow::DrawTitleText(GUIFont *pFont, int horizontalMargin, int vertical
 }
 
 void GUIWindow::DrawDialoguePanel(std::string_view text) {
+#ifdef __ANDROID__
+    if (render->handheldHudEnabled() && (current_screen_type == SCREEN_NPC_DIALOGUE
+            || current_screen_type == SCREEN_BRANCHLESS_NPC_DIALOG || handheldResidentDialogue())) {
+        setHandheldDialogueText(text);
+        return;
+    }
+#endif
     if (text.empty())
         return;
 
@@ -530,6 +568,47 @@ void GUI_UpdateWindows() {
 }
 
 //----- (004226EF) --------------------------------------------------------
+#ifdef __ANDROID__
+namespace {
+std::mutex handheldThemeMutex;
+int handheldThemeVersion = 0;
+std::vector<jint> handheldTheme;
+
+void publishHandheldTheme() {
+    std::lock_guard lock(handheldThemeMutex);
+    handheldThemeVersion = handheldThemeVersion == INT32_MAX ? 1 : handheldThemeVersion + 1;
+    handheldTheme = {handheldThemeVersion, 0, 0};
+    // Use the undecorated material behind the original UI's small right-panel windows.
+    constexpr Recti material(22, 153, 60, 70);
+    const RgbaImage &frame = game_ui_rightframe->rgba();
+    if (!frame.geometry().contains(material))
+        return;
+
+    handheldTheme[1] = material.w;
+    handheldTheme[2] = material.h;
+    handheldTheme.reserve(3 + material.w * material.h);
+    for (int y = material.y; y < material.y + material.h; ++y) {
+        for (int x = material.x; x < material.x + material.w; ++x) {
+            Color pixel = frame[y][x];
+            handheldTheme.push_back(static_cast<jint>(0xff000000u | (uint32_t(pixel.r) << 16)
+                | (uint32_t(pixel.g) << 8) | pixel.b));
+        }
+    }
+}
+} // namespace
+
+extern "C" JNIEXPORT jintArray JNICALL Java_org_openenroth_game_OpenEnroth_readHandheldTheme(
+        JNIEnv *env, jclass, jint previous) {
+    std::lock_guard lock(handheldThemeMutex);
+    if (previous == handheldThemeVersion || handheldTheme.empty())
+        return nullptr;
+    jintArray result = env->NewIntArray(handheldTheme.size());
+    if (result)
+        env->SetIntArrayRegion(result, 0, handheldTheme.size(), handheldTheme.data());
+    return result;
+}
+#endif
+
 void SetUserInterface(PartyAlignment align) {
     // TODO(captainurist): function-local static, the applied alignment should live next to the UI skin it caches.
     static std::optional<PartyAlignment> intAlign;
@@ -544,6 +623,9 @@ void SetUserInterface(PartyAlignment align) {
 
     if (align == PartyAlignment::PartyAlignment_Evil) {
         game_ui_rightframe = assets->getIcon("ib-r-C.pcx");
+#ifdef __ANDROID__
+        publishHandheldTheme();
+#endif
         game_ui_bottomframe = assets->getIcon("ib-b-C.pcx");
         game_ui_topframe = assets->getIcon("ib-t-C.pcx");
         game_ui_leftframe = assets->getIcon("ib-l-C.pcx");
@@ -593,6 +675,9 @@ void SetUserInterface(PartyAlignment align) {
         uGameUIFontShadow = colorTable.Diesel;
     } else if (align == PartyAlignment::PartyAlignment_Neutral) {
         game_ui_rightframe = assets->getIcon("ib-r-A.pcx");
+#ifdef __ANDROID__
+        publishHandheldTheme();
+#endif
         game_ui_bottomframe = assets->getIcon("ib-b-A.pcx");
         game_ui_topframe = assets->getIcon("ib-t-A.pcx");
         game_ui_leftframe = assets->getIcon("ib-l-A.pcx");
@@ -642,6 +727,9 @@ void SetUserInterface(PartyAlignment align) {
         uGameUIFontShadow = colorTable.StarkWhite;
     } else if (align == PartyAlignment::PartyAlignment_Good) {
         game_ui_rightframe = assets->getIcon("ib-r-B.pcx");
+#ifdef __ANDROID__
+        publishHandheldTheme();
+#endif
         game_ui_bottomframe = assets->getIcon("ib-b-B.pcx");
         game_ui_topframe = assets->getIcon("ib-t-B.pcx");
         game_ui_leftframe = assets->getIcon("ib-l-B.pcx");

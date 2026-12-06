@@ -1365,8 +1365,13 @@ int Character::receiveDamage(signed int amount, DamageType dmg_type) {
     conditions.reset(CONDITION_SLEEP);  // wake up if asleep
     signed int recieved_dmg = CalculateIncommingDamage(dmg_type, amount);  // get damage
     // for no damage cheat - moved from elsewhere
-    if (!engine->config->debug.NoDamage.value())
-        health -= recieved_dmg;     // reduce health
+    if (!engine->config->debug.NoDamage.value()) {
+        health -= recieved_dmg;
+#ifdef __ANDROID__
+        if (recieved_dmg > 0)
+            recordHandheldHistory(fmt::format("{} took {} damage", name, recieved_dmg));
+#endif
+    }
 
     if (health < 1) {  // character unconscious or if too hurt - dead
         if ((health + GetBaseEndurance() >= 1) ||
@@ -3840,6 +3845,10 @@ void DamageCharacterFromMonster(Pid uObjID, ActorAbility dmgSource, signed int t
             if (actorState != Dying && actorState != Dead) {
                 int reflectedDamage = actorPtr->CalcMagicalDamageToActor(damageType, dmgToReceive);
                 actorPtr->hp -= reflectedDamage;
+#ifdef __ANDROID__
+                if (reflectedDamage > 0)
+                    recordHandheldHistory(fmt::format("{} reflected {} damage to {}", playerPtr->name, reflectedDamage, actorPtr->GetDisplayName()));
+#endif
                 if (reflectedDamage >= 0) {
                     if (actorPtr->hp >= 1) {
                         Actor::AI_Pain(uActorID, Pid(OBJECT_Character, targetchar), 0);  // todo extract this branch to a function
@@ -4002,6 +4011,10 @@ void DamageCharacterFromMonster(Pid uObjID, ActorAbility dmgSource, signed int t
                 if (actorState != Dying && actorState != Dead) {
                     recvdMagicDmg = actorPtr->CalcMagicalDamageToActor(damageType, reflectedDmg);
                     actorPtr->hp -= recvdMagicDmg;
+#ifdef __ANDROID__
+                    if (recvdMagicDmg > 0)
+                        recordHandheldHistory(fmt::format("{} reflected {} damage to {}", playerPtr->name, recvdMagicDmg, actorPtr->GetDisplayName()));
+#endif
 
                     if (recvdMagicDmg >= 0) {
                         if (actorPtr->hp >= 1) {

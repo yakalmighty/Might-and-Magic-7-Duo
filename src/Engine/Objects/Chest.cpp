@@ -257,6 +257,9 @@ void Chest::OnChestLeftClick() {
                 offset -= Pointi(itemOffset(tex->width()), itemOffset(tex->height()));
 
                 pParty->setHoldingItem(item, -offset);
+#ifdef __ANDROID__
+                recordHandheldHistory(localization->format(LSTR_YOU_FOUND_AN_ITEM_S, item.GetDisplayName()));
+#endif
             }
 
             if (engine->config->gameplay.ChestTryPlaceItems.value() == 2)
@@ -293,6 +296,9 @@ void Chest::GrabItem(bool all) {  // new function to grab items from chest using
                 engine->_statusBar->setEvent(LSTR_YOU_FOUND_AN_ITEM_S, pItemTable->items[entry->itemId].unidentifiedName);
             } else {  // no room so set as holding item
                 pParty->setHoldingItem(*entry);
+#ifdef __ANDROID__
+                recordHandheldHistory(localization->format(LSTR_YOU_FOUND_AN_ITEM_S, entry->GetDisplayName()));
+#endif
                 chest->inventory.take(entry);
                 pParty->activeCharacter().playReaction(SPEECH_NO_ROOM);
                 break;

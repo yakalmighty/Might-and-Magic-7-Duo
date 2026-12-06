@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <memory>
 #include <vector>
 
@@ -18,10 +19,19 @@ class GUIWindow_Shop : public GUIWindow_House {
     virtual void houseScreenClick() override;
     virtual void playHouseGoodbyeSpeech() override;
 
+#ifdef __ANDROID__
+    static GUIWindow_Shop *handheldWares();
+    void moveHandheldCursor(Pointi direction);
+    bool confirmHandheldPurchase();
+#endif
+
     /**
      * @offset 0x4B1447
      */
     void processStealingResult(int stealingResult, int fineToAdd);
+
+ protected:
+    void drawWare(int slot, Pointi position);
 
  private:
     void mainDialogue();
@@ -29,6 +39,14 @@ class GUIWindow_Shop : public GUIWindow_House {
     void sellDialogue();
     void identifyDialogue();
     void repairDialogue();
+    void buyWare(Item &item);
+
+#ifdef __ANDROID__
+    void drawHandheldInspection(bool isSpecial);
+    std::array<Recti, 12> _wareBounds{};
+    int _focusedWare = -1;
+    Pointi _focusPosition{};
+#endif
 
     virtual void shopWaresDialogue(bool isSpecial) = 0;
     virtual void generateShopItems(bool isSpecial) = 0;

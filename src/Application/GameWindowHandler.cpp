@@ -8,6 +8,11 @@
 #include "Arcomage/Arcomage.h"
 
 #include "GUI/UI/UIPopup.h"
+#include "GUI/UI/Houses/Shops.h"
+#include "GUI/UI/UICharacter.h"
+#include "GUI/UI/UIMainMenu.h"
+#include "GUI/UI/UISaveLoad.h"
+#include "GUI/UI/UISpellbook.h"
 
 #include "Engine/Engine.h"
 #include "Engine/Resources/EngineFileSystem.h"
@@ -181,6 +186,16 @@ bool GameWindowHandler::OnChar(PlatformKey key, int c) {
 }
 
 void GameWindowHandler::OnMouseLeftClick(Pointi position, bool isDoubleClick) {
+#ifdef __ANDROID__
+    if (render->handheldHudEnabled() && GetCurrentMenuID() == MENU_NONE && uGameState == GAME_STATE_PLAYING
+            && current_screen_type == SCREEN_GAME && !pMovie_Track) {
+        // The classic HUD still backs the companion screen, but its buttons are not on the game display.
+        return;
+    }
+    if (render->handheldHudEnabled() && (current_screen_type == SCREEN_NPC_DIALOGUE
+            || current_screen_type == SCREEN_BRANCHLESS_NPC_DIALOG || handheldResidentDialogue()))
+        return;
+#endif
     if (pArcomageGame->_gameInProgress) {
         ArcomageGame::OnMouseClick(0, true);
     } else {
@@ -375,6 +390,10 @@ void GameWindowHandler::OnActivated() {
 }
 
 void GameWindowHandler::OnDeactivated() {
+#ifdef __ANDROID__
+    if (keyboardInputHandler)
+        keyboardInputHandler->resetHandheldSticks();
+#endif
     if (!(engineFlags & ENGINE_APP_INACTIVE)) {
         // dword_4E98BC_bApplicationActive = 0;
 
@@ -446,7 +465,49 @@ void GameWindowHandler::handleKeyRelease(PlatformKey key) {
     (void) key;
 }
 
+#ifdef __ANDROID__
+static bool handleHandheldNavigationDirection(PlatformKey key) {
+    Pointi direction;
+    switch (key) {
+    case PlatformKey::KEY_UP:
+    case PlatformKey::KEY_GAMEPAD_UP: direction = {0, -1}; break;
+    case PlatformKey::KEY_DOWN:
+    case PlatformKey::KEY_GAMEPAD_DOWN: direction = {0, 1}; break;
+    case PlatformKey::KEY_LEFT:
+    case PlatformKey::KEY_GAMEPAD_LEFT: direction = {-1, 0}; break;
+    case PlatformKey::KEY_RIGHT:
+    case PlatformKey::KEY_GAMEPAD_RIGHT: direction = {1, 0}; break;
+    default: return false;
+    }
+    if (auto *menu = GUIWindow_MainMenu::handheldMainMenu()) {
+        menu->moveHandheldHighlight(direction);
+        return true;
+    }
+    if (auto *saveLoad = GUIWindow_SaveLoad::handheldSaveLoad()) {
+        saveLoad->moveHandheldSelection(direction);
+        return true;
+    }
+    if (auto *spellbook = GUIWindow_Spellbook::handheldSpellbook()) {
+        spellbook->moveHandheldFocus(direction);
+        return true;
+    }
+    if (auto *shop = GUIWindow_Shop::handheldWares()) {
+        shop->moveHandheldCursor(direction);
+        return true;
+    }
+    if (auto *inventory = GUIWindow_CharacterRecord::handheldInventory()) {
+        inventory->moveHandheldInventoryCursor(direction);
+        return true;
+    }
+    return false;
+}
+#endif
+
 bool GameWindowHandler::keyPressEvent(const PlatformKeyEvent *event) {
+#ifdef __ANDROID__
+    if (handleHandheldNavigationDirection(event->key))
+        return true;
+#endif
     handleKeyPress(event->key, event->mods, event->isAutoRepeat);
     return false;
 }
@@ -546,6 +607,10 @@ bool GameWindowHandler::closeEvent(const PlatformWindowEvent *event) {
 }
 
 bool GameWindowHandler::gamepadConnectionEvent(const PlatformGamepadEvent *event) {
+#ifdef __ANDROID__
+    if (keyboardInputHandler && event->type == EVENT_GAMEPAD_DISCONNECTED)
+        keyboardInputHandler->resetHandheldSticks();
+#endif
     MM_INFO("Gamepad {}, model='{}', serial='{}'",
             event->type == EVENT_GAMEPAD_CONNECTED ? "connected" : "disconnected",
             event->gamepad->model(), event->gamepad->serial());
@@ -553,6 +618,37 @@ bool GameWindowHandler::gamepadConnectionEvent(const PlatformGamepadEvent *event
 }
 
 bool GameWindowHandler::gamepadKeyPressEvent(const PlatformGamepadKeyEvent *event) {
+#ifdef __ANDROID__
+    if (auto *saveLoad = GUIWindow_SaveLoad::handheldSaveLoad()) {
+        if (event->key == PlatformKey::KEY_GAMEPAD_A) {
+            saveLoad->confirmHandheldSelection();
+            return true;
+        }
+        if (event->key == PlatformKey::KEY_GAMEPAD_B && saveLoad->cancelHandheldName())
+            return true;
+    }
+    if (event->key == PlatformKey::KEY_GAMEPAD_A) {
+        if (auto *spellbook = GUIWindow_Spellbook::handheldSpellbook()) {
+            spellbook->activateHandheldFocus();
+            return true;
+        }
+        if (auto *menu = GUIWindow_MainMenu::handheldMainMenu()) {
+            menu->selectHandheldOption();
+            return true;
+        }
+        if (auto *shop = GUIWindow_Shop::handheldWares(); shop && shop->confirmHandheldPurchase())
+            return true;
+        if (auto *inventory = GUIWindow_CharacterRecord::handheldInventory(); inventory && inventory->confirmHandheldEquip())
+            return true;
+    }
+    if (handleHandheldNavigationDirection(event->key) || handleHandheldDialogueButton(event->key))
+        return true;
+    if (event->key == PlatformKey::KEY_GAMEPAD_A && current_screen_type == SCREEN_BRANCHLESS_NPC_DIALOG
+            && GetCurrentMenuID() == MENU_NONE && uGameState == GAME_STATE_PLAYING) {
+        engine->_messageQueue->addMessageCurrentFrame(UIMSG_Escape, 0, 0);
+        return true;
+    }
+#endif
     handleKeyPress(event->key, 0, false);
     return false;
 }
@@ -565,6 +661,10 @@ bool GameWindowHandler::gamepadKeyReleaseEvent(const PlatformGamepadKeyEvent *ev
 bool GameWindowHandler::gamepadAxisEvent(const PlatformGamepadAxisEvent *event) {
     PlatformKey key = event->axis;
     float value = event->value;
+#ifdef __ANDROID__
+    if (keyboardInputHandler && keyboardInputHandler->setHandheldAxis(key, value))
+        return false;
+#endif
 
     // TODO(captainurist): this is temporary, we need separate axis enum and proper axis handling
     if (value < 0) {

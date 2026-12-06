@@ -17,6 +17,55 @@
 #include "SdlWindow.h"
 #include "SdlGamepad.h"
 
+#ifdef __ANDROID__
+#include <android/keycodes.h>
+#include <jni.h>
+
+static Uint32 androidGamepadButtonEventType() {
+    static const Uint32 type = SDL_RegisterEvents(1);
+    return type;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_org_openenroth_game_OpenEnroth_postGamepadButton(
+        JNIEnv *, jclass, jint androidKey, jboolean pressed, jboolean repeat) {
+    PlatformKey key;
+    switch (androidKey) {
+    case AKEYCODE_BUTTON_A: key = PlatformKey::KEY_GAMEPAD_A; break;
+    case AKEYCODE_BUTTON_B: key = PlatformKey::KEY_GAMEPAD_B; break;
+    case AKEYCODE_BUTTON_X: key = PlatformKey::KEY_GAMEPAD_X; break;
+    case AKEYCODE_BUTTON_Y: key = PlatformKey::KEY_GAMEPAD_Y; break;
+    case AKEYCODE_BUTTON_L1: key = PlatformKey::KEY_GAMEPAD_L1; break;
+    case AKEYCODE_BUTTON_R1: key = PlatformKey::KEY_GAMEPAD_R1; break;
+    case AKEYCODE_BUTTON_SELECT: key = PlatformKey::KEY_GAMEPAD_BACK; break;
+    case AKEYCODE_BUTTON_START: key = PlatformKey::KEY_GAMEPAD_START; break;
+    case AKEYCODE_BUTTON_THUMBL: key = PlatformKey::KEY_GAMEPAD_L3; break;
+    case AKEYCODE_BUTTON_THUMBR: key = PlatformKey::KEY_GAMEPAD_R3; break;
+    case AKEYCODE_DPAD_UP: key = PlatformKey::KEY_GAMEPAD_UP; break;
+    case AKEYCODE_DPAD_DOWN: key = PlatformKey::KEY_GAMEPAD_DOWN; break;
+    case AKEYCODE_DPAD_LEFT: key = PlatformKey::KEY_GAMEPAD_LEFT; break;
+    case AKEYCODE_DPAD_RIGHT: key = PlatformKey::KEY_GAMEPAD_RIGHT; break;
+    default: return JNI_FALSE;
+    }
+
+    if (repeat)
+        return JNI_TRUE;
+    if (!SDL_WasInit(SDL_INIT_EVENTS))
+        return JNI_FALSE;
+    SDL_Event event{};
+    event.type = androidGamepadButtonEventType();
+    if (!event.type)
+        return JNI_FALSE;
+    event.user.code = pressed ? static_cast<int>(key) : -static_cast<int>(key);
+    return SDL_PushEvent(&event);
+}
+
+static bool usesRetroidStickAxes(SDL_JoystickID id) {
+    SDL_Joystick *joystick = SDL_GetJoystickFromID(id);
+    // Pocket Duo presents its built-in controls as an Xbox controller with Retroid's own IDs.
+    return joystick && SDL_GetJoystickVendor(joystick) == 0x2022 && SDL_GetJoystickProduct(joystick) == 0x3002;
+}
+#endif
+
 SdlEventLoop::SdlEventLoop(SdlPlatformSharedState *state): _state(state) {
     assert(state);
     _state->registerEventLoop(this);
@@ -60,6 +109,16 @@ void SdlEventLoop::waitForMessages() {
 void SdlEventLoop::dispatchEvent(PlatformEventHandler *eventHandler, const SDL_Event *event) {
     dispatchNativeEvent(eventHandler, event);
 
+#ifdef __ANDROID__
+    if (event->type == androidGamepadButtonEventType()) {
+        PlatformGamepadKeyEvent button;
+        button.type = event->user.code > 0 ? EVENT_GAMEPAD_KEY_PRESS : EVENT_GAMEPAD_KEY_RELEASE;
+        button.key = static_cast<PlatformKey>(std::abs(event->user.code));
+        dispatchEvent(eventHandler, &button);
+        return;
+    }
+#endif
+
     switch(event->type) {
     case SDL_EVENT_QUIT:
         dispatchQuitEvent(eventHandler, &event->quit);
@@ -99,6 +158,26 @@ void SdlEventLoop::dispatchEvent(PlatformEventHandler *eventHandler, const SDL_E
     case SDL_EVENT_GAMEPAD_BUTTON_UP:
         dispatchGamepadButtonEvent(eventHandler, &event->gbutton);
         break;
+#ifdef __ANDROID__
+    case SDL_EVENT_JOYSTICK_AXIS_MOTION: {
+        constexpr PlatformKey sticks[] = {
+            PlatformKey::KEY_GAMEPAD_LEFTSTICK_RIGHT, PlatformKey::KEY_GAMEPAD_LEFTSTICK_DOWN,
+            PlatformKey::KEY_GAMEPAD_RIGHTSTICK_RIGHT, PlatformKey::KEY_GAMEPAD_RIGHTSTICK_DOWN,
+        };
+        const SDL_JoyAxisEvent &axis = event->jaxis;
+        if (axis.axis < std::size(sticks) && usesRetroidStickAxes(axis.which)) {
+            if (SdlGamepad *gamepad = _state->gamepad(axis.which)) {
+                PlatformGamepadAxisEvent e;
+                e.gamepad = gamepad;
+                e.type = EVENT_GAMEPAD_AXIS;
+                e.axis = sticks[axis.axis];
+                e.value = std::clamp(axis.value / 32767.0f, -1.0f, 1.0f);
+                dispatchEvent(eventHandler, &e);
+            }
+        }
+        break;
+    }
+#endif
     case SDL_EVENT_GAMEPAD_AXIS_MOTION:
         dispatchGamepadAxisEvent(eventHandler, &event->gaxis);
         break;
@@ -337,6 +416,10 @@ void SdlEventLoop::dispatchGamepadButtonEvent(PlatformEventHandler *eventHandler
 }
 
 void SdlEventLoop::dispatchGamepadAxisEvent(PlatformEventHandler *eventHandler, const SDL_GamepadAxisEvent *event) {
+#ifdef __ANDROID__
+    if (event->axis <= SDL_GAMEPAD_AXIS_RIGHTY && usesRetroidStickAxes(event->which))
+        return;
+#endif
     PlatformGamepadAxisEvent e;
     e.gamepad = _state->gamepad(event->which);
     e.type = EVENT_GAMEPAD_AXIS;
@@ -345,6 +428,21 @@ void SdlEventLoop::dispatchGamepadAxisEvent(PlatformEventHandler *eventHandler, 
 
     if (!e.gamepad || e.axis == PlatformKey::KEY_NONE)
         return;
+
+#ifdef __ANDROID__
+    if (e.axis == PlatformKey::KEY_GAMEPAD_L2 || e.axis == PlatformKey::KEY_GAMEPAD_R2) {
+        bool pressed = e.value >= 0.5f;
+        auto *gamepad = static_cast<SdlGamepad *>(e.gamepad);
+        if (gamepad->updateTrigger(static_cast<SDL_GamepadAxis>(event->axis), pressed)) {
+            PlatformGamepadKeyEvent key;
+            key.type = pressed ? EVENT_GAMEPAD_KEY_PRESS : EVENT_GAMEPAD_KEY_RELEASE;
+            key.gamepad = gamepad;
+            key.key = e.axis;
+            dispatchEvent(eventHandler, &key);
+        }
+        return;
+    }
+#endif
 
     dispatchEvent(eventHandler, &e);
 }

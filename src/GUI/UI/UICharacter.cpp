@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdio>
 #include <memory>
+#include <limits>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -33,6 +34,7 @@
 #include "GUI/GUIMessageQueue.h"
 #include "GUI/UI/ItemGrid.h"
 #include "GUI/UI/UIInventory.h"
+#include "GUI/UI/UIPopup.h"
 
 #include "Io/Mouse.h"
 
@@ -42,6 +44,8 @@
 #include "Utility/MapAccess.h"
 
 void CharacterUI_LoadPaperdollTextures();
+
+static void handlePaperdollClick(bool quickEquip);
 
 static void CharacterUI_DrawItem(int x, int y, Item *item, int id, Ptr<GraphicsImage> item_texture = nullptr, bool doZDraw = false);
 
@@ -616,6 +620,105 @@ void GUIWindow_CharacterRecord::createAwardsScrollBar() {
     }
 }
 
+#ifdef __ANDROID__
+namespace {
+constexpr Pointi inventoryGridOrigin(14, 17);
+
+Recti inventoryItemBounds(InventoryEntry entry) {
+    return {mapFromInventoryGrid(entry.geometry().topLeft(), inventoryGridOrigin),
+            mapFromInventoryGrid(entry.geometry().bottomRight(), inventoryGridOrigin)};
+}
+} // namespace
+
+GUIWindow_CharacterRecord *GUIWindow_CharacterRecord::handheldInventory() {
+    if (!render->handheldHudEnabled() || GetCurrentMenuID() != MENU_NONE
+        || current_character_screen_window != WINDOW_CHARACTER_INVENTORY
+        || (current_screen_type != SCREEN_CHARACTERS && current_screen_type != SCREEN_SHOP_INVENTORY
+            && current_screen_type != SCREEN_CHEST_INVENTORY)
+        || !pParty->hasActiveCharacter() || pParty->pPickedItem.itemId != ITEM_NULL
+        || IsEnchantingInProgress || ptr_50C9A4_ItemToEnchant)
+        return nullptr;
+    return dynamic_cast<GUIWindow_CharacterRecord *>(pGUIWindow_CurrentMenu.get());
+}
+
+void GUIWindow_CharacterRecord::moveHandheldInventoryCursor(Pointi direction) {
+    auto &inventory = pParty->activeCharacter().inventory;
+    InventoryEntry focused = _inventoryHero == pParty->activeCharacterIndex()
+        ? inventory.entry(_inventoryFocus) : InventoryEntry();
+    if (focused && mouse->position() != inventoryItemBounds(focused).center())
+        focused = {};
+
+    InventoryEntry next;
+    int64_t bestScore = std::numeric_limits<int64_t>::max();
+    for (InventoryEntry entry : inventory.entries()) {
+        if (entry.zone() != INVENTORY_ZONE_GRID)
+            continue;
+        if (!focused) {
+            Pointi cell = entry.geometry().topLeft();
+            int score = cell.y * inventory.gridRect().w + cell.x;
+            if (score >= bestScore)
+                continue;
+            bestScore = score;
+            next = entry;
+            continue;
+        }
+        Pointi delta = inventoryItemBounds(entry).center() - inventoryItemBounds(focused).center();
+        int forward = dot(delta, direction);
+        if (forward <= 0)
+            continue;
+        int sideways = dot(delta, Pointi(-direction.y, direction.x));
+        int64_t score = delta.lengthSqr() + 3 * int64_t(sideways) * sideways;
+        if (score < bestScore) {
+            bestScore = score;
+            next = entry;
+        }
+    }
+    if (next) {
+        _inventoryHero = pParty->activeCharacterIndex();
+        _inventoryFocus = next.geometry().topLeft();
+        mouse->setPosition(inventoryItemBounds(next).center());
+    }
+}
+
+bool GUIWindow_CharacterRecord::confirmHandheldEquip() {
+    if (_inventoryHero != pParty->activeCharacterIndex())
+        return false;
+    auto &inventory = pParty->activeCharacter().inventory;
+    InventoryEntry entry = inventory.entry(_inventoryFocus);
+    if (!entry || mouse->position() != inventoryItemBounds(entry).center())
+        return false;
+    if (!entry->isWeapon() && !entry->isPassiveEquipment() && !entry->isWand()) {
+        pAudioPlayer->playUISound(SOUND_error);
+        return true;
+    }
+
+    pParty->setHoldingItem(inventory.take(entry));
+    handlePaperdollClick(true);
+    if (pParty->pPickedItem.itemId != ITEM_NULL) {
+        // Equip failed, so the original cells are still free.
+        inventory.add(_inventoryFocus, pParty->takeHoldingItem());
+    } else {
+        _inventoryHero = -1;
+    }
+    return true;
+}
+
+void GUIWindow_CharacterRecord::drawHandheldInventoryFocus() {
+    if (handheldInventory() != this || _inventoryHero != pParty->activeCharacterIndex()) {
+        _inventoryHero = -1;
+        return;
+    }
+    InventoryEntry entry = pParty->activeCharacter().inventory.entry(_inventoryFocus);
+    if (!entry || mouse->position() != inventoryItemBounds(entry).center()) {
+        _inventoryHero = -1;
+        return;
+    }
+    Recti rect = inventoryItemBounds(entry);
+    drawHandheldInventoryItemInfo(*entry, rect);
+    drawHandheldItemFocus(rect);
+}
+#endif
+
 void GUIWindow_CharacterRecord::Update() {
     if (!pParty->hasActiveCharacter())
         return;
@@ -663,6 +766,9 @@ void GUIWindow_CharacterRecord::Update() {
     } else {
         CharacterUI_DrawPaperdoll(player);
     }
+#ifdef __ANDROID__
+    drawHandheldInventoryFocus();
+#endif
 }
 
 void GUIWindow_CharacterRecord::ShowStatsTab() {
@@ -1649,6 +1755,10 @@ void WetsuitOff(int characterIndex) {
 
 //----- (00468F8A) --------------------------------------------------------
 void OnPaperdollLeftClick() {
+    handlePaperdollClick(false);
+}
+
+static void handlePaperdollClick(bool quickEquip) {
     int mousex = mouse->position().x;
     int mousey = mouse->position().y;
 
@@ -1682,6 +1792,26 @@ void OnPaperdollLeftClick() {
         twohandedequip = mainhandequip;
 
     ItemId pickeditem = pParty->pPickedItem.itemId;
+
+    // Quick equip puts swapped gear straight into the backpack. Mouse equip leaves it on the cursor.
+    auto &inventory = pParty->activeCharacter().inventory;
+    auto swapEquipment = [&](InventoryEntry oldEntry, ItemSlot slot) {
+        std::optional<Pointi> space;
+        if (quickEquip) {
+            space = inventory.findSpace(*oldEntry);
+            if (!space) {
+                pAudioPlayer->playUISound(SOUND_error);
+                return false;
+            }
+        }
+        Item oldItem = inventory.take(oldEntry);
+        inventory.equip(slot, pParty->takeHoldingItem());
+        if (space)
+            inventory.add(*space, oldItem);
+        else
+            pParty->setHoldingItem(oldItem);
+        return true;
+    };
 
     if (pParty->pPickedItem.itemId != ITEM_NULL) {  // hold item
         pEquipType = pParty->pPickedItem.type();
@@ -1739,10 +1869,9 @@ void OnPaperdollLeftClick() {
                 assert(itemSlotsForItemType(pEquipType).size() == 1);
                 ItemSlot slot = itemSlotsForItemType(pEquipType)[0];
                 if (InventoryEntry entry = pParty->activeCharacter().inventory.entry(slot)) {
-                    Item tmpItem = pParty->activeCharacter().inventory.take(entry);
-                    takingWetsuitsOff = tmpItem.itemId == ITEM_QUEST_WETSUIT;
-                    pParty->activeCharacter().inventory.equip(slot, pParty->takeHoldingItem());
-                    pParty->setHoldingItem(tmpItem);
+                    takingWetsuitsOff = entry->itemId == ITEM_QUEST_WETSUIT;
+                    if (!swapEquipment(entry, slot))
+                        return;
                 } else {
                     // Need to check canEquip here b/c we can run out of inventory space. The branch above doesn't need
                     // this check b/c we're freeing space first.
@@ -1769,7 +1898,7 @@ void OnPaperdollLeftClick() {
                     return;
                 }
 
-                if (!bRingsShownInCharScreen) {  // rings not displayd
+                if (quickEquip || !bRingsShownInCharScreen) {
                     for (ItemSlot equippos : allRingSlots()) {
                         if (pParty->activeCharacter().inventory.canEquip(equippos)) {
                             pParty->activeCharacter().inventory.equip(equippos, pParty->takeHoldingItem());
@@ -1784,9 +1913,7 @@ void OnPaperdollLeftClick() {
                         return;
                     }
 
-                    Item tmp = pParty->activeCharacter().inventory.take(freeslot);
-                    pParty->activeCharacter().inventory.equip(ITEM_SLOT_RING6, pParty->takeHoldingItem());
-                    pParty->setHoldingItem(tmp);
+                    swapEquipment(freeslot, ITEM_SLOT_RING6);
                     return;
 
                 } else {  // rings displayed if in ring area
@@ -1829,11 +1956,7 @@ void OnPaperdollLeftClick() {
                     return;
                 }
                 if (shieldequip) {
-                    Item tmp = pParty->activeCharacter().inventory.take(shieldequip);
-                    pParty->activeCharacter().inventory.equip(ITEM_SLOT_OFF_HAND, pParty->takeHoldingItem());
-                    pParty->setHoldingItem(tmp);
-                    if (!twohandedequip)
-                        return;
+                    swapEquipment(shieldequip, ITEM_SLOT_OFF_HAND);
                 } else {
                     if (!pParty->activeCharacter().inventory.canEquip(ITEM_SLOT_OFF_HAND)) {
                         pAudioPlayer->playUISound(SOUND_error); // Out of inventory space.
@@ -1843,9 +1966,7 @@ void OnPaperdollLeftClick() {
                         pParty->activeCharacter().inventory.equip(ITEM_SLOT_OFF_HAND, pParty->takeHoldingItem());
                         return;
                     }
-                    Item tmp = pParty->activeCharacter().inventory.take(twohandedequip);
-                    pParty->activeCharacter().inventory.equip(ITEM_SLOT_OFF_HAND, pParty->takeHoldingItem());
-                    pParty->setHoldingItem(tmp);
+                    swapEquipment(twohandedequip, ITEM_SLOT_OFF_HAND);
                 }
                 return;
             case ITEM_TYPE_SINGLE_HANDED:
@@ -1861,7 +1982,7 @@ void OnPaperdollLeftClick() {
                 // dagger at expert or sword at master in left hand
                 if (pSkillType == SKILL_DAGGER && (pParty->activeCharacter().getActualSkillValue(SKILL_DAGGER).mastery() >= MASTERY_EXPERT)
                     || pSkillType == SKILL_SWORD && (pParty->activeCharacter().getActualSkillValue(SKILL_SWORD).mastery() >= MASTERY_MASTER)) {
-                    if (mouse->position().x >= 560) {
+                    if (!quickEquip && mouse->position().x >= 560) {
                         if (!twohandedequip) {
                             if (shieldequip) {
                                 Item tmp = pParty->activeCharacter().inventory.take(shieldequip);
@@ -1892,9 +2013,7 @@ void OnPaperdollLeftClick() {
                 }
 
                 {
-                    Item tmp = pParty->activeCharacter().inventory.take(mainhandequip);
-                    pParty->activeCharacter().inventory.equip(ITEM_SLOT_MAIN_HAND, pParty->takeHoldingItem());
-                    pParty->setHoldingItem(tmp);
+                    swapEquipment(mainhandequip, ITEM_SLOT_MAIN_HAND);
                     break;
                 }
             case ITEM_TYPE_TWO_HANDED:
@@ -1911,9 +2030,7 @@ void OnPaperdollLeftClick() {
                         pAudioPlayer->playUISound(SOUND_error);
                         return;
                     }
-                    Item tmp = pParty->activeCharacter().inventory.take(mainhandequip);
-                    pParty->activeCharacter().inventory.equip(ITEM_SLOT_MAIN_HAND, pParty->takeHoldingItem());
-                    pParty->setHoldingItem(tmp);
+                    swapEquipment(mainhandequip, ITEM_SLOT_MAIN_HAND);
                 } else {
                     if (shieldequip) {
                         Item tmp = pParty->activeCharacter().inventory.take(shieldequip);

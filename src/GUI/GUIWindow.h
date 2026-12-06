@@ -236,7 +236,7 @@ void GameUI_DrawPortraits();
  *                                      screen pixels an indoor location the size of a regular outdoor location would
  *                                      take. Note that outdoor location size is 2^16x2^16 in in-game coordinates.
  */
-void GameUI_DrawMinimap(const Recti &rect, int zoom);
+void GameUI_DrawMinimap(const Recti &rect, int zoom, bool drawFrame = true);
 std::string GameUI_GetMinimapHintText();
 void GameUI_DrawPartySpells();
 void GameUI_DrawTorchlightAndWizardEye();
@@ -367,6 +367,13 @@ extern std::shared_ptr<GraphicsImage> ui_leather_mm7;
 extern MenuType sCurrentMenuID;
 void SetCurrentMenuID(MenuType);
 MenuType GetCurrentMenuID();
+#ifdef __ANDROID__
+bool handheldMenuScreen();
+bool handheldResidentDialogue();
+void setHandheldDialogueTitle(std::string_view title);
+void setHandheldDialogueText(std::string_view text);
+bool handleHandheldDialogueButton(PlatformKey key);
+#endif
 
 extern ScreenType current_screen_type;
 extern ScreenType prev_screen_type;

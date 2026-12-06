@@ -1,5 +1,9 @@
 #include "GUI/UI/UISpellbook.h"
 
+#include <limits>
+
+#include "GUI/UI/UIPopup.h"
+
 #include <memory>
 #include <string>
 
@@ -17,6 +21,7 @@
 #include "Engine/Timer.h"
 
 #include "GUI/GUIButton.h"
+#include "GUI/GUIMessageQueue.h"
 
 #include "Io/Mouse.h"
 
@@ -150,6 +155,51 @@ void GUIWindow_Spellbook::openSpellbook() {
                                   localization->str(LSTR_EXIT_DIALOGUE), {ui_spellbook_btn_close_click});
 }
 
+#ifdef __ANDROID__
+GUIWindow_Spellbook *GUIWindow_Spellbook::handheldSpellbook() {
+    if (current_screen_type != SCREEN_SPELL_BOOK)
+        return nullptr;
+    return dynamic_cast<GUIWindow_Spellbook *>(pGUIWindow_CurrentMenu.get());
+}
+
+void GUIWindow_Spellbook::moveHandheldFocus(Pointi direction) {
+    if (_handheldFocus && mouse->position() != _handheldFocus->rect.center())
+        _handheldFocus = nullptr;
+
+    GUIButton *next = nullptr;
+    int64_t best = std::numeric_limits<int64_t>::max();
+    for (GUIButton *button : vButtons) {
+        if (button->msg != UIMSG_SelectSpell && button->msg != UIMSG_OpenSpellbookPage)
+            continue;
+        if (!_handheldFocus) {
+            next = button;
+            break;
+        }
+        Pointi delta = button->rect.center() - _handheldFocus->rect.center();
+        if (dot(delta, direction) <= 0)
+            continue;
+        int sideways = dot(delta, Pointi(-direction.y, direction.x));
+        int64_t score = delta.lengthSqr() + 3 * int64_t(sideways) * sideways;
+        if (score < best) {
+            best = score;
+            next = button;
+        }
+    }
+    if (next) {
+        _handheldFocus = next;
+        mouse->setPosition(next->rect.center());
+    }
+}
+
+void GUIWindow_Spellbook::activateHandheldFocus() {
+    if (!_handheldFocus || mouse->position() != _handheldFocus->rect.center()) {
+        moveHandheldFocus({});
+        return;
+    }
+    engine->_messageQueue->addMessageCurrentFrame(_handheldFocus->msg, _handheldFocus->msg_param, 0);
+}
+#endif
+
 void GUIWindow_Spellbook::Update() {
     const Character &player = pParty->activeCharacter();
     int pX_coord, pY_coord;
@@ -199,6 +249,13 @@ void GUIWindow_Spellbook::Update() {
             }
         }
     }
+#ifdef __ANDROID__
+    if (_handheldFocus && mouse->position() == _handheldFocus->rect.center()) {
+        if (_handheldFocus->msg == UIMSG_SelectSpell)
+            DrawSpellDescriptionPopup(static_cast<SpellId>(_handheldFocus->msg_param), &_handheldFocus->rect);
+        drawHandheldItemFocus(_handheldFocus->rect);
+    }
+#endif
 }
 
 GUIWindow_Spellbook::~GUIWindow_Spellbook() {
@@ -258,6 +315,9 @@ void GUIWindow_Spellbook::onCloseSpellBook() {
 }
 
 void GUIWindow_Spellbook::onCloseSpellBookPage() {
+#ifdef __ANDROID__
+    _handheldFocus = nullptr;
+#endif
     SBPageCSpellsTextureList.fill(nullptr);
     SBPageSSpellsTextureList.fill(nullptr);
 

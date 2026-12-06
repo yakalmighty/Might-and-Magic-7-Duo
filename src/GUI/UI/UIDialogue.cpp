@@ -165,14 +165,20 @@ void GUIWindow_Dialogue::Update() {
     // Window title
     NPCData *pNPC = getNPCData(speakingNpcId);
     NpcType npcType = getNPCType(speakingNpcId);
-    render->DrawQuad2D(_dialogueBackground, {477, 0});
-    render->DrawQuad2D(game_ui_right_panel_frame, {468, 0});
-    render->DrawQuad2D(game_ui_evtnpc, {pNPCPortraits_x[0][0] - 4, pNPCPortraits_y[0][0] - 4});
-    render->DrawQuad2D(houseNpcs[0].icon, {pNPCPortraits_x[0][0], pNPCPortraits_y[0][0]});
+    bool compact = false;
+#ifdef __ANDROID__
+    compact = render->handheldHudEnabled();
+#endif
+    if (!compact) {
+        render->DrawQuad2D(_dialogueBackground, {477, 0});
+        render->DrawQuad2D(game_ui_right_panel_frame, {468, 0});
+        render->DrawQuad2D(game_ui_evtnpc, {pNPCPortraits_x[0][0] - 4, pNPCPortraits_y[0][0] - 4});
+        render->DrawQuad2D(houseNpcs[0].icon, {pNPCPortraits_x[0][0], pNPCPortraits_y[0][0]});
 
-    Recti titleWindow = pDialogueWindow->frameRect;
-    titleWindow.w -= 10;
-    DrawTitleText(assets->pFontArrus.get(), SIDE_TEXT_BOX_POS_X, SIDE_TEXT_BOX_POS_Y, ui_game_dialogue_npc_name_color, NameAndTitle(pNPC), 3, titleWindow);
+        Recti titleWindow = pDialogueWindow->frameRect;
+        titleWindow.w -= 10;
+        DrawTitleText(assets->pFontArrus.get(), SIDE_TEXT_BOX_POS_X, SIDE_TEXT_BOX_POS_Y, ui_game_dialogue_npc_name_color, NameAndTitle(pNPC), 3, titleWindow);
+    }
 
     std::string dialogue_string;
     switch (_displayedDialogue) {
@@ -232,6 +238,7 @@ void GUIWindow_Dialogue::Update() {
     }
 
     // Message window
+    auto portrait = houseNpcs.empty() ? nullptr : houseNpcs[0].icon;
     pDialogueWindow->DrawDialoguePanel(dialogue_string);
 
     // Right panel
@@ -261,6 +268,33 @@ void GUIWindow_Dialogue::Update() {
         }
     }
 
+    if (compact) {
+#ifdef __ANDROID__
+        std::string name = NameAndTitle(pNPC);
+        setHandheldDialogueTitle(name);
+        render->FillRect(Recti(22, 232, 312, 105), Color(165, 134, 83));
+        render->FillRect(Recti(24, 234, 308, 101), Color(29, 24, 20));
+        int titleX = 34;
+        if (portrait) {
+            constexpr int width = 68;
+            int height = width * portrait->height() / portrait->width();
+            render->DrawQuad2D(portrait, Recti(0, 0, portrait->width(), portrait->height()), Recti(34, 244, width, height));
+            titleX += 80;
+        }
+        Recti title(titleX, 268, 318 - titleX, 54);
+        GUIFont *font = assets->pFontArrus.get();
+        DrawText(font, {0, 0}, Color(245, 214, 155), font->WrapText(name, title.w, 0), title, title.y + title.h);
+#endif
+        for (int i = pDialogueWindow->pStartingPosActiveItem;
+                i < pDialogueWindow->pStartingPosActiveItem + pDialogueWindow->pNumPresenceButton; ++i) {
+            if (GUIButton *button = pDialogueWindow->GetControl(i))
+                button->rect = Recti();
+        }
+        pBtn_ExitCancel->rect = Recti();
+        return;
+    }
+
+    pBtn_ExitCancel->rect = Recti(471, 445, 170, 36);
     // Button layout
     Recti window = pDialogueWindow->frameRect;
     window.x = SIDE_TEXT_BOX_POS_X;
@@ -284,6 +318,8 @@ void GUIWindow_Dialogue::Update() {
             GUIButton *pButton = pDialogueWindow->GetControl(i);
             if (!pButton)
                 break;
+            pButton->rect.x = 480;
+            pButton->rect.w = 141;
             pButton->rect.y = v45 + v42;
             int pTextHeight = assets->pFontArrus->CalcTextHeight(pButton->label, window.w, 0);
             pButton->rect.h = pTextHeight + 1;

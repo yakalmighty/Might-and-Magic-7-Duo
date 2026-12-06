@@ -7,6 +7,7 @@
 #include <ranges>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "Engine/Engine.h"
 #include "Engine/Graphics/Renderer/Renderer.h"
@@ -31,10 +32,68 @@ GUIFont::~GUIFont() {
     ReleaseFontTex();
 }
 
+#ifdef __ANDROID__
+static LodFont useDialogueGlyphs(const LodFont &layout, const LodFont &dialogue) {
+    LodFontAtlas atlas;
+    LodFontHeader header{255, 0, layout.height()};
+    std::vector<uint8_t> pixels;
+
+    // Preserve the original font metrics so tables, wrapping, and button
+    // hit areas stay aligned in screens designed for other font sizes.
+    for (int i = 0; i < 256; ++i) {
+        char character = static_cast<char>(i);
+        if (!layout.supports(character))
+            continue;
+        header.firstChar = std::min(header.firstChar, i);
+        header.lastChar = i;
+        atlas.metrics[i] = layout.metrics(character);
+        atlas.offsets[i] = static_cast<int>(pixels.size());
+        int width = atlas.metrics[i].width;
+        if (width == 0)
+            continue;
+
+        auto original = layout.image(character);
+        auto source = dialogue.image(character);
+        if (source.width() == 0) {
+            auto originalPixels = original.pixels();
+            pixels.insert(pixels.end(), originalPixels.begin(), originalPixels.end());
+            continue;
+        }
+
+        bool hasText = std::ranges::any_of(original.pixels(), [](uint8_t ink) { return ink > 1; });
+        bool hasShadow = std::ranges::find(original.pixels(), 1) != original.pixels().end();
+        for (int y = 0; y < header.fontHeight; ++y) {
+            int top = y * source.height() / header.fontHeight;
+            int bottom = std::max(top + 1, (y + 1) * source.height() / header.fontHeight);
+            for (int x = 0; x < width; ++x) {
+                int left = x * source.width() / width;
+                int right = std::max(left + 1, (x + 1) * source.width() / width);
+                uint8_t ink = 0;
+                for (int row = top; row < bottom; ++row)
+                    for (int column = left; column < right; ++column)
+                        ink = std::max(ink, source[row][column]);
+                // Some stock fonts put their entire glyph in the shadow color.
+                // Keep that ink convention so books retain dark text on parchment.
+                if (ink > 1 && !hasText)
+                    ink = hasShadow ? 1 : 0;
+                else if (ink == 1 && (!hasShadow || !hasText))
+                    ink = 0;
+                pixels.push_back(ink);
+            }
+        }
+    }
+    return LodFont(header, atlas, Blob::copy(pixels.data(), pixels.size()));
+}
+#endif
+
 std::unique_ptr<GUIFont> GUIFont::LoadFont(std::string_view pFontFile) {
     std::unique_ptr<GUIFont> result = std::make_unique<GUIFont>();
 
     result->_font = engine->resources()->font(pFontFile);
+#ifdef __ANDROID__
+    if (pFontFile != "arrus.fnt")
+        result->_font = useDialogueGlyphs(result->_font, engine->resources()->font("arrus.fnt"));
+#endif
     result->CreateFontTex();
 
     return result;

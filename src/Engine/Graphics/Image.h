@@ -41,4 +41,5 @@ class GraphicsImage {
     std::optional<Sizei> _size; // From the loader's loadSize() or from the loaded image, whichever comes first.
     std::optional<RgbaImage> _rgba; // Empty image if the loader failed.
     TextureRenderId _renderId;
+    uint64_t _textureGeneration = 0;
 };

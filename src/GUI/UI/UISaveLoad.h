@@ -58,6 +58,12 @@ class GUIWindow_SaveLoad : public GUIWindow {
     void scrollUp();
     void scrollDown();
     void scrollWithMouse(Pointi mousePos);
+#ifdef __ANDROID__
+    static GUIWindow_SaveLoad *handheldSaveLoad();
+    void moveHandheldSelection(Pointi direction);
+    void confirmHandheldSelection();
+    bool cancelHandheldName();
+#endif
 
  protected:
     void preselectSlot(std::string_view fileName); // Selects & scrolls to the slot for the given file. No-op if there's no such slot.

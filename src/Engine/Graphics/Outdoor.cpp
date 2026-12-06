@@ -975,7 +975,8 @@ void ODM_ProcessPartyActions() {
     // TODO(captainurist): #time think about a better way to write this formula.
     int64_t dturn = gameTimer->dt().ticks() * pParty->_yawRotationSpeed * TrigLUT.uIntegerPi / 180 / Duration::TICKS_PER_REALTIME_SECOND;
     while (pPartyActionQueue->uNumActions) {
-        switch (pPartyActionQueue->Next()) {
+        auto [action, strength] = pPartyActionQueue->Next();
+        switch (action) {
             case PARTY_FlyUp:
             {
                 if (!pParty->FlyActive() && !engine->IsUnderwater()) break;
@@ -1045,11 +1046,11 @@ void ODM_ProcessPartyActions() {
             case PARTY_StrafeLeft:
             {
                 float sin_y = sinf(2 * M_PI * pParty->_viewYaw / 2048.0);
-                float dx = sin_y * pParty->walkSpeed * fWalkSpeedMultiplier;
+                float dx = sin_y * pParty->walkSpeed * fWalkSpeedMultiplier * strength;
                 partyInputSpeed.x -= 3 * dx / 4;
 
                 float cos_y = cosf(2 * M_PI * pParty->_viewYaw / 2048.0);
-                float dy = cos_y * pParty->walkSpeed * fWalkSpeedMultiplier;
+                float dy = cos_y * pParty->walkSpeed * fWalkSpeedMultiplier * strength;
                 partyInputSpeed.y += 3 * dy / 4;
 
                 partyIsWalking = true;
@@ -1058,11 +1059,11 @@ void ODM_ProcessPartyActions() {
             case PARTY_StrafeRight:
             {
                 float sin_y = sinf(2 * M_PI * pParty->_viewYaw / 2048.0);
-                float dx = sin_y * pParty->walkSpeed * fWalkSpeedMultiplier;
+                float dx = sin_y * pParty->walkSpeed * fWalkSpeedMultiplier * strength;
                 partyInputSpeed.x += 3 * dx / 4;
 
                 float cos_y = cosf(2 * M_PI * pParty->_viewYaw / 2048.0);
-                float dy = cos_y * pParty->walkSpeed * fWalkSpeedMultiplier;
+                float dy = cos_y * pParty->walkSpeed * fWalkSpeedMultiplier * strength;
                 partyInputSpeed.y -= 3 * dy / 4;
 
                 partyIsWalking = true;
@@ -1073,8 +1074,8 @@ void ODM_ProcessPartyActions() {
                 float sin_y = sinf(2 * M_PI * pParty->_viewYaw / 2048.0),
                       cos_y = cosf(2 * M_PI * pParty->_viewYaw / 2048.0);
 
-                float dx = cos_y * pParty->walkSpeed * fWalkSpeedMultiplier;
-                float dy = sin_y * pParty->walkSpeed * fWalkSpeedMultiplier;
+                float dx = cos_y * pParty->walkSpeed * fWalkSpeedMultiplier * strength;
+                float dy = sin_y * pParty->walkSpeed * fWalkSpeedMultiplier * strength;
 
                 if (engine->config->debug.TurboSpeed.value()) {
                     partyInputSpeed.x += dx * 12;
@@ -1092,8 +1093,8 @@ void ODM_ProcessPartyActions() {
                 float sin_y = sinf(2 * M_PI * pParty->_viewYaw / 2048.0);
                 float cos_y = cosf(2 * M_PI * pParty->_viewYaw / 2048.0);
 
-                float dx = cos_y * pParty->walkSpeed * fWalkSpeedMultiplier;
-                float dy = sin_y * pParty->walkSpeed * fWalkSpeedMultiplier;
+                float dx = cos_y * pParty->walkSpeed * fWalkSpeedMultiplier * strength;
+                float dy = sin_y * pParty->walkSpeed * fWalkSpeedMultiplier * strength;
 
                 if (pParty->bFlying) {
                     if (engine->config->debug.TurboSpeed.value()) {
@@ -1124,10 +1125,10 @@ void ODM_ProcessPartyActions() {
                 float sin_y = sinf(2 * M_PI * pParty->_viewYaw / 2048.0);
                 float cos_y = cosf(2 * M_PI * pParty->_viewYaw / 2048.0);
 
-                float dx = cos_y * pParty->walkSpeed * fBackwardWalkSpeedMultiplier;
+                float dx = cos_y * pParty->walkSpeed * fBackwardWalkSpeedMultiplier * strength;
                 partyInputSpeed.x -= dx;
 
-                float dy = sin_y * pParty->walkSpeed * fBackwardWalkSpeedMultiplier;
+                float dy = sin_y * pParty->walkSpeed * fBackwardWalkSpeedMultiplier * strength;
                 partyInputSpeed.y -= dy;
                 partyIsWalking = true;
             } break;
@@ -1137,8 +1138,8 @@ void ODM_ProcessPartyActions() {
                 float sin_y = sinf(2 * M_PI * pParty->_viewYaw / 2048.0);
                 float cos_y = cosf(2 * M_PI * pParty->_viewYaw / 2048.0);
 
-                float dx = cos_y * pParty->walkSpeed * fBackwardWalkSpeedMultiplier;
-                float dy = sin_y * pParty->walkSpeed * fBackwardWalkSpeedMultiplier;
+                float dx = cos_y * pParty->walkSpeed * fBackwardWalkSpeedMultiplier * strength;
+                float dy = sin_y * pParty->walkSpeed * fBackwardWalkSpeedMultiplier * strength;
 
                 if (pParty->bFlying) {
                     partyInputSpeed.x -= 4 * dx;

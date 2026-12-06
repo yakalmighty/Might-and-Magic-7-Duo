@@ -2,6 +2,14 @@
 
 #include "OpenGLVertexBuffer.h"
 
+#ifdef __ANDROID__
+#include <array>
+#include <atomic>
+#include <mutex>
+#include <jni.h>
+#include <SDL3/SDL_timer.h>
+#endif
+
 #include <cassert>
 #include <cmath>
 #include <algorithm>
@@ -22,6 +30,7 @@
 #include <imgui/backends/imgui_impl_sdl3.h> // NOLINT: not a C system header.
 
 #include "Engine/Engine.h"
+#include "GUI/GUIWindow.h"
 #include "Engine/Resources/EngineFileSystem.h"
 #include "Engine/EngineGlobals.h"
 #include "Engine/Graphics/BspRenderer.h"
@@ -279,6 +288,9 @@ void OpenGLRenderer::RasterLine2D(Pointi a, Pointi b, Color acolor, Color bcolor
 }
 
 void OpenGLRenderer::BeginScene3D() {
+#ifdef __ANDROID__
+    restoreContextIfLost();
+#endif
     // Setup for 3D
 
     if (outputRender != outputPresent) {
@@ -289,6 +301,9 @@ void OpenGLRenderer::BeginScene3D() {
         GL_Check_Framebuffer(__FUNCTION__);
     }
 
+#ifdef __ANDROID__
+    glViewport(pViewport.x, outputRender.h - pViewport.y - pViewport.h, pViewport.w, pViewport.h);
+#endif
     glDepthMask(GL_TRUE);
     glEnable(GL_DEPTH_TEST);
 
@@ -1941,6 +1956,9 @@ void OpenGLRenderer::ResetUIClipRect() {
 }
 
 void OpenGLRenderer::BeginScene2D() {
+#ifdef __ANDROID__
+    restoreContextIfLost();
+#endif
     // Setup for 2D
 
     if (outputRender != outputPresent) {
@@ -2165,7 +2183,235 @@ void OpenGLRenderer::DrawTextNew(const Recti &srcRect, const Recti &dstRect, con
     vert5.colors = cf;
 }
 
+#ifdef __ANDROID__
+namespace {
+constexpr int hudWidth = 480;
+constexpr int mapHeight = 336;
+constexpr int statusTop = 352;
+constexpr int partyStripHeight = 118;
+constexpr int hudPixels = hudWidth * (mapHeight + partyStripHeight);
+constexpr int companionWidth = 64;
+constexpr int companionHeight = 74;
+constexpr int companionPixels = companionWidth * companionHeight;
+constexpr int menuWidth = 468;
+constexpr int menuHeight = 352;
+constexpr int partyMenuWidth = 640;
+constexpr int maxMenuPixels = partyMenuWidth * menuHeight;
+enum class HandheldMenuLayout { Standard, Book, Party, Spellbook };
+constexpr int housePanelX = 468;
+constexpr int houseRoomHeight = 352;
+constexpr int housePanelHeight = 480;
+std::atomic<bool> handheldDisplayEnabled = false;
+std::mutex handheldFrameMutex;
+std::array<jint, hudPixels + 2 * companionPixels + 1> handheldFrame{};
+std::array<jint, maxMenuPixels> handheldMenu{};
+int handheldMenuPixels = 0;
+HandheldMenuLayout handheldMenuLayout = HandheldMenuLayout::Standard;
+int handheldMenuVersion = 0;
+bool handheldMenuVisible = false;
+int handheldFrameVersion = 0;
+bool handheldFrameVisible = false;
+uint64_t nextHandheldFrame = 0;
+}
+
+extern "C" JNIEXPORT void JNICALL Java_org_openenroth_game_OpenEnroth_setHandheldDisplay(
+        JNIEnv *, jclass, jboolean enabled) {
+    handheldDisplayEnabled.store(enabled);
+    if (!enabled) {
+        std::lock_guard lock(handheldFrameMutex);
+        handheldFrameVisible = false;
+        handheldMenuVisible = false;
+    }
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_org_openenroth_game_OpenEnroth_readHandheldHud(
+        JNIEnv *env, jclass, jintArray output, jint previous) {
+    std::lock_guard lock(handheldFrameMutex);
+    if (!handheldFrameVisible || env->GetArrayLength(output) != static_cast<jsize>(handheldFrame.size()))
+        return 0;
+    if (handheldFrameVersion != previous)
+        env->SetIntArrayRegion(output, 0, handheldFrame.size(), handheldFrame.data());
+    return handheldFrameVersion;
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_org_openenroth_game_OpenEnroth_readHandheldMenu(
+        JNIEnv *env, jclass, jintArray output, jint previous) {
+    std::lock_guard lock(handheldFrameMutex);
+    if (!handheldMenuVisible || env->GetArrayLength(output) != maxMenuPixels + 1)
+        return 0;
+    if (handheldMenuVersion != previous) {
+        env->SetIntArrayRegion(output, 0, handheldMenuPixels, handheldMenu.data());
+        jint layout = static_cast<jint>(handheldMenuLayout);
+        env->SetIntArrayRegion(output, maxMenuPixels, 1, &layout);
+    }
+    return handheldMenuVersion;
+}
+
+bool OpenGLRenderer::handheldHudEnabled() const {
+    return handheldDisplayEnabled.load() && outputRender != outputPresent
+        && outputRender.w >= 640 && outputRender.h >= 480;
+}
+
+Pointi OpenGLRenderer::MapToRender(Pointi position) {
+    bool house = _handheldHousePresented
+        && (current_screen_type == SCREEN_HOUSE || current_screen_type == SCREEN_SHOP_INVENTORY);
+    if (handheldHudEnabled() && (house || current_screen_type == SCREEN_NPC_DIALOGUE || current_screen_type == SCREEN_BRANCHLESS_NPC_DIALOG)) {
+        float scale = std::min(outputPresent.w / 640.0f, outputPresent.h / 360.0f);
+        float x = (position.x - (outputPresent.w - 640 * scale) / 2) / scale;
+        float y = (position.y - (outputPresent.h - 360 * scale) / 2) / scale;
+        if (house)
+            y *= (x < housePanelX ? houseRoomHeight : housePanelHeight) / 360.0f;
+        return {static_cast<int>(x), static_cast<int>(y)};
+    }
+    return BaseRenderer::MapToRender(position);
+}
+
+Pointi OpenGLRenderer::MapToPresent(Pointi position) {
+    bool house = _handheldHousePresented
+        && (current_screen_type == SCREEN_HOUSE || current_screen_type == SCREEN_SHOP_INVENTORY);
+    if (handheldHudEnabled() && (house || current_screen_type == SCREEN_NPC_DIALOGUE || current_screen_type == SCREEN_BRANCHLESS_NPC_DIALOG)) {
+        float scale = std::min(outputPresent.w / 640.0f, outputPresent.h / 360.0f);
+        float y = position.y;
+        if (house)
+            y *= 360.0f / (position.x < housePanelX ? houseRoomHeight : housePanelHeight);
+        return {static_cast<int>(position.x * scale + (outputPresent.w - 640 * scale) / 2),
+                static_cast<int>(y * scale + (outputPresent.h - 360 * scale) / 2)};
+    }
+    return BaseRenderer::MapToPresent(position);
+}
+
+bool OpenGLRenderer::handheldHudNeedsFrame() const {
+    return SDL_GetTicks() >= nextHandheldFrame;
+}
+
+void OpenGLRenderer::presentHandheldWorld(const Recti &world, bool house) {
+    _handheldHousePresented = house;
+    if (!handheldMenuScreen()) {
+        std::lock_guard lock(handheldFrameMutex);
+        handheldMenuVisible = false;
+    }
+    DrawTwodVerts();
+    EndLines2D();
+    EndTextNew();
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    glDisable(GL_SCISSOR_TEST);
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    float scale = std::min(float(outputPresent.w) / world.w, float(outputPresent.h) / world.h);
+    Sizei size(static_cast<int>(std::round(world.w * scale)), static_cast<int>(std::round(world.h * scale)));
+    Pointi offset((outputPresent.w - size.w) / 2, (outputPresent.h - size.h) / 2);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
+    auto blit = [&](Recti source, int left, int right) {
+        int bottom = outputRender.h - source.y - source.h;
+        glBlitFramebuffer(source.x, bottom, source.x + source.w, bottom + source.h,
+                          left, offset.y, right, offset.y + size.h, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    };
+    if (house) {
+        int seam = offset.x + static_cast<int>(std::round(housePanelX * scale));
+        blit(Recti(0, 0, housePanelX, houseRoomHeight), offset.x, seam);
+        blit(Recti(housePanelX, 0, world.w - housePanelX, housePanelHeight), seam, offset.x + size.w);
+    } else {
+        blit(world, offset.x, offset.x + size.w);
+    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    glEnable(GL_SCISSOR_TEST);
+    ResetUIClipRect();
+}
+
+void OpenGLRenderer::publishHandheldHud(int hero, int phase, const std::array<int, 2> &companions, bool refreshMap) {
+    DrawTwodVerts();
+    EndLines2D();
+    EndTextNew();
+    static std::array<Color, hudPixels> pixels;
+    static std::array<int, 2> previousCompanions = {-1, -1};
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
+    if (refreshMap)
+        glReadPixels(0, outputRender.h - mapHeight, hudWidth, mapHeight, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    glReadPixels(0, outputRender.h - statusTop - partyStripHeight, hudWidth, partyStripHeight, GL_RGBA, GL_UNSIGNED_BYTE,
+                 pixels.data() + hudWidth * mapHeight);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+
+    std::lock_guard lock(handheldFrameMutex);
+    if (!refreshMap && handheldFrameVersion == 0)
+        return;
+    for (int y = refreshMap ? 0 : mapHeight; y < mapHeight + partyStripHeight; ++y) {
+        int srcY = y < mapHeight ? mapHeight - y - 1 : 2 * mapHeight + partyStripHeight - y - 1;
+        for (int x = 0; x < hudWidth; ++x) {
+            const Color &pixel = pixels[srcY * hudWidth + x];
+            handheldFrame[y * hudWidth + x] = 0xff000000u | (pixel.r << 16) | (pixel.g << 8) | pixel.b;
+        }
+    }
+    int visibleCompanions = 0;
+    for (int slot = 0; slot < static_cast<int>(companions.size()); ++slot) {
+        int portraitId = companions[slot];
+        if (portraitId < 0)
+            continue;
+        visibleCompanions |= 1 << slot;
+        if (portraitId == previousCompanions[slot])
+            continue;
+
+        auto &portrait = assets->getIcon(fmt::format("NPC{:03}", portraitId))->rgba();
+        auto destination = handheldFrame.begin() + hudPixels + slot * companionPixels;
+        if (!portrait) {
+            std::fill_n(destination, companionPixels, 0);
+            continue;
+        }
+        for (int y = 0; y < companionHeight; ++y) {
+            for (int x = 0; x < companionWidth; ++x) {
+                Color pixel = portrait[y * portrait.height() / companionHeight][x * portrait.width() / companionWidth];
+                destination[y * companionWidth + x] = (uint32_t(pixel.a) << 24) | (pixel.r << 16) | (pixel.g << 8) | pixel.b;
+            }
+        }
+    }
+    previousCompanions = companions;
+    handheldFrame.back() = hero | (phase << 3) | (visibleCompanions << 5);
+    handheldFrameVersion = handheldFrameVersion == INT32_MAX ? 1 : handheldFrameVersion + 1;
+    handheldFrameVisible = handheldDisplayEnabled.load();
+    nextHandheldFrame = SDL_GetTicks() + 83;
+}
+
+void OpenGLRenderer::publishHandheldMenu() {
+    DrawTwodVerts();
+    EndLines2D();
+    EndTextNew();
+    HandheldMenuLayout layout = HandheldMenuLayout::Standard;
+    if (current_screen_type == SCREEN_CHARACTERS)
+        layout = HandheldMenuLayout::Party;
+    else if (current_screen_type == SCREEN_BOOKS)
+        layout = HandheldMenuLayout::Book;
+    else if (current_screen_type == SCREEN_SPELL_BOOK)
+        layout = HandheldMenuLayout::Spellbook;
+    int width = layout == HandheldMenuLayout::Party ? partyMenuWidth : menuWidth;
+    int height = menuHeight;
+    static std::array<Color, maxMenuPixels> pixels;
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
+    glReadPixels(0, outputRender.h - height, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+
+    std::lock_guard lock(handheldFrameMutex);
+    handheldMenuPixels = width * height;
+    handheldMenuLayout = layout;
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const Color &pixel = pixels[(height - y - 1) * width + x];
+            handheldMenu[y * width + x] = 0xff000000u | (pixel.r << 16) | (pixel.g << 8) | pixel.b;
+        }
+    }
+    handheldMenuVersion = handheldMenuVersion == INT32_MAX ? 1 : handheldMenuVersion + 1;
+    handheldMenuVisible = handheldDisplayEnabled.load();
+    nextHandheldFrame = SDL_GetTicks() + 83;
+}
+#endif
+
 void OpenGLRenderer::flushAndScale() {
+#ifdef __ANDROID__
+    _handheldHousePresented = false;
+    {
+        std::lock_guard lock(handheldFrameMutex);
+        handheldFrameVisible = false;
+        handheldMenuVisible = false;
+    }
+#endif
     // flush any undrawn items
     DrawTwodVerts();
     EndLines2D();
@@ -3391,8 +3637,38 @@ void OpenGLRenderer::_shutdownImGui() {
     ImGui::DestroyContext();
 }
 
+#ifdef __ANDROID__
+void OpenGLRenderer::restoreContextIfLost() {
+    if (twodshader.isValid() && !twodshader.isResident()) {
+        Recti viewport = pViewport;
+        if (!Reinitialize(false))
+            throw Exception("Renderer failed to restore the OpenGL context");
+        pViewport = viewport;
+    }
+}
+#endif
+
 bool OpenGLRenderer::Reinitialize(bool firstInit) {
     BaseRenderer::Reinitialize(firstInit);
+#ifdef __ANDROID__
+    bool lostContext = !firstInit && twodshader.isValid() && !twodshader.isResident();
+    if (lostContext) {
+        MM_INFO("Restoring Android OpenGL resources after context loss");
+        ++_textureGeneration;
+        _texturesForDeletion.clear();
+        _textTexture = 0;
+        GL_lastboundtex = 0;
+        ImGui_ImplOpenGL3_DestroyDeviceObjects();
+
+        for (OpenGLShader *shader : {&terrainshader, &outbuildshader, &bspshader, &textshader,
+                &lineshader, &twodshader, &billbshader, &decalshader, &forcepershader}) {
+            shader->forgetProgram();
+        }
+        // Reset old buffers and textures before allocating any new GL names.
+        if (!ReloadShaders())
+            return false;
+    }
+#endif
 
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);       // Black Background
     glClearDepthf(1.0f);
@@ -3517,6 +3793,9 @@ bool OpenGLRenderer::ReloadShaders() {
 }
 
 void OpenGLRenderer::beginOverlays() {
+#ifdef __ANDROID__
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+#endif
     ImGui_ImplOpenGL3_NewFrame();
     // we assume we're always running with SDL
     ImGui_ImplSDL3_NewFrame();

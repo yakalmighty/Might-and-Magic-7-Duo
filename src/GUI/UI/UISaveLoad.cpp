@@ -1,4 +1,5 @@
 #include "GUI/UI/UISaveLoad.h"
+#include "GUI/UI/UIPopup.h"
 
 #include <algorithm>
 #include <cmath>
@@ -157,7 +158,67 @@ void GUIWindow_SaveLoad::scrollWithMouse(Pointi mousePos) {
     pAudioPlayer->playUISound(SOUND_StartMainChoice02);
 }
 
+#ifdef __ANDROID__
+GUIWindow_SaveLoad *GUIWindow_SaveLoad::handheldSaveLoad() {
+    if (current_screen_type != SCREEN_LOADGAME && current_screen_type != SCREEN_SAVEGAME)
+        return nullptr;
+    if (GetCurrentMenuID() == MENU_LoadingProcInMainMenu)
+        return nullptr;
+    return dynamic_cast<GUIWindow_SaveLoad *>(pGUIWindow_CurrentMenu.get());
+}
+
+void GUIWindow_SaveLoad::moveHandheldSelection(Pointi direction) {
+    if (direction == Pointi{} || _slots.empty() || keyboard_input_status != WINDOW_INPUT_NONE)
+        return;
+    int step = direction.y != 0 ? direction.y : direction.x * 7;
+    _selectedSlot = std::clamp(_selectedSlot + step, 0, int(_slots.size()) - 1);
+    _scrollPosition = std::clamp(_scrollPosition, std::max(0, _selectedSlot - 6), _selectedSlot);
+}
+
+void GUIWindow_SaveLoad::confirmHandheldSelection() {
+    if (!hasSelectedSlot())
+        return;
+
+    auto setDefaultName = [] {
+        std::string name;
+        if (engine->_currentLoadedMapId != MAP_INVALID)
+            name = pMapTable->pInfos[engine->_currentLoadedMapId].name;
+        if (name.size() > 19)
+            name.resize(19);
+        keyboardInputHandler->SetTextInput(name.empty() ? "New save" : name);
+    };
+
+    if (keyboard_input_status == WINDOW_INPUT_IN_PROGRESS) {
+        if (keyboardInputHandler->GetTextInput().empty())
+            setDefaultName();
+        keyboardInputHandler->ProcessTextInput(PlatformKey::KEY_RETURN, -1);
+        return;
+    }
+
+    if (current_screen_type == SCREEN_SAVEGAME && keyboard_input_status == WINDOW_INPUT_NONE
+            && selectedSlot().fileName.empty() && selectedSlot().header.name.empty()) {
+        keyboardInputHandler->StartTextInput(TEXT_INPUT_TEXT, 19, this);
+        setDefaultName();
+        return;
+    }
+
+    if (keyboard_input_status == WINDOW_INPUT_NONE)
+        engine->_messageQueue->addMessageCurrentFrame(UIMSG_SaveLoadBtn, 0, 0);
+}
+
+bool GUIWindow_SaveLoad::cancelHandheldName() {
+    if (keyboard_input_status != WINDOW_INPUT_IN_PROGRESS)
+        return false;
+    keyboardInputHandler->EndTextInput(this);
+    return true;
+}
+#endif
+
 void GUIWindow_SaveLoad::drawSaveLoad() {
+#ifdef __ANDROID__
+    if (handheldSaveLoad() == this)
+        moveHandheldSelection(keyboardInputHandler->pollHandheldMenuDirection());
+#endif
     if (hasSelectedSlot() && !selectedSlot().fileName.empty()) {
         const SavegameSlot &slot = selectedSlot();
         Recti titleRect(frameRect.x + 240, (frameRect.y - assets->pFontSmallnum->GetHeight()) + 157,
@@ -219,6 +280,10 @@ void GUIWindow_SaveLoad::drawSaveLoad() {
         for (int i = _scrollPosition; i < slotCount; ++i) {
             if (slot_Y >= 346)
                 break;
+#ifdef __ANDROID__
+            if (i == _selectedSlot)
+                drawHandheldItemFocus({frameRect.x + 23, frameRect.y + slot_Y, 185, 16});
+#endif
             bool isNewSaveSlot = _slots[i].fileName.empty();
             if (keyboard_input_status != WINDOW_INPUT_IN_PROGRESS || i != _selectedSlot) {
                 DrawTextInRect(assets->pFontSmallnum.get(), {27, slot_Y}, i == _selectedSlot ? colorTable.LaserLemon : colorTable.White,

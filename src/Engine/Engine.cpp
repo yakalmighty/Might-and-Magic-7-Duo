@@ -8,7 +8,17 @@
 #include <span>
 #include <unordered_set>
 
+#ifdef __ANDROID__
+#include <atomic>
+#include <mutex>
+#include <jni.h>
+#endif
+
 #include "Engine/Engine.h"
+
+#ifdef __ANDROID__
+#include "Utility/String/Encoding.h"
+#endif
 
 #include "Engine/EngineGlobals.h"
 #include "Engine/Interaction.h"
@@ -44,6 +54,7 @@
 #include "Engine/PartyPlacement.h"
 #include "Engine/Random/Random.h"
 #include "Engine/SaveLoad.h"
+#include "Engine/HandheldGuide.h"
 #include "Engine/Snapshots/TableSerialization.h"
 #include "Engine/SpellFxRenderer.h"
 #include "Engine/Spells/CastSpellInfo.h"
@@ -74,6 +85,9 @@
 
 #include "GUI/GUIProgressBar.h"
 #include "GUI/GUIWindow.h"
+#include "GUI/GUIButton.h"
+#include "GUI/UI/UIHouses.h"
+#include "GUI/UI/Houses/Shops.h"
 #include "GUI/UI/UICharacter.h"
 #include "GUI/UI/UIStatusBar.h"
 #include "GUI/UI/UIPopup.h"
@@ -131,7 +145,7 @@ torchB.icon->texture->GetWidth()) / 640.0f, 48 / 480.0f, icon->texture);
 Engine *engine;
 GameState uGameState;
 
-void Engine::drawWorld() {
+void Engine::drawWorld(bool drawPausedWorld) {
     engine->SetSaturateFaces(pParty->checkPartyPerceptionAgainstCurrentMap());
 
     pCamera3D->_viewPitch = pParty->_viewPitch;
@@ -156,7 +170,7 @@ void Engine::drawWorld() {
 
         // if ( !render->pRenderD3D )
         // pMouse->DrawCursorToTarget();
-        if (!PauseGameDrawing()) {
+        if (drawPausedWorld || !PauseGameDrawing()) {
             if (uCurrentlyLoadedLevelType == LEVEL_INDOOR) {
                 pIndoor->Draw();
             } else {
@@ -188,7 +202,346 @@ void Engine::drawHUD() {
 }
 
 //----- (0044103C) --------------------------------------------------------
+#ifdef __ANDROID__
+static const Recti handheldWorldViewport(0, 0, 640, 360);
+namespace {
+struct HandheldChoice {
+    std::string label;
+    UIMessageType message;
+    unsigned param;
+    bool operator==(const HandheldChoice &) const = default;
+};
+
+std::mutex handheldChoicesMutex;
+std::vector<HandheldChoice> handheldChoices;
+int handheldChoicesVersion = 0;
+int pendingChoice = -1;
+int highlightedChoice = 0;
+int dialogueScroll = 0;
+std::string handheldDialogueTitle;
+std::string handheldDialogueText;
+std::string frameDialogueTitle;
+std::string frameDialogueText;
+
+void advanceChoicesVersion() {
+    handheldChoicesVersion = handheldChoicesVersion == INT32_MAX ? 1 : handheldChoicesVersion + 1;
+}
+std::atomic<bool> handheldAimAvailable = false;
+std::atomic<int> handheldCombatStatus = -1;
+std::atomic<int> handheldGold = 0;
+std::mutex handheldHistoryMutex;
+std::vector<std::string> handheldHistory;
+int handheldHistoryVersion = 1;
+std::atomic<bool> handheldAiming = false;
+std::atomic<int> handheldAimX = 0;
+std::atomic<int> handheldAimY = 0;
+
+void publishHandheldChoices(bool hasTopics, bool branchless, bool travel = false) {
+    std::vector<HandheldChoice> choices;
+    bool roster = hasTopics && current_screen_type == SCREEN_HOUSE && currentHouseNpc == -1;
+    if (roster) {
+        for (unsigned i = 0; i < houseNpcs.size(); ++i)
+            choices.push_back({houseNpcs[i].label, UIMSG_ClickHouseNPCPortrait, i});
+    } else if (hasTopics && current_screen_type == SCREEN_HOUSE && currentHouseNpc >= 0
+            && houseNpcs[currentHouseNpc].type == HOUSE_TRANSITION) {
+        choices.push_back({houseNpcs[currentHouseNpc].label, UIMSG_HouseTransitionConfirmation, 1});
+    } else if (hasTopics && pDialogueWindow) {
+        int first = pDialogueWindow->pStartingPosActiveItem;
+        int count = pDialogueWindow->pNumPresenceButton;
+        for (int i = first; i < first + count; ++i) {
+            GUIButton *button = pDialogueWindow->GetControl(i);
+            if (button && !button->label.empty())
+                choices.push_back({button->label, button->msg, button->msg_param});
+        }
+    }
+    if (travel) {
+        if (!frameDialogueTitle.empty())
+            choices.push_back({localization->format(LSTR_LEAVE_S, pMapTable->pInfos[engine->_currentLoadedMapId].name),
+                               UIMSG_OnTravelByFoot, 0});
+        choices.push_back({localization->str(LSTR_STAY_IN_THIS_AREA), UIMSG_CancelTravelByFoot, 0});
+    } else if (!choices.empty() || branchless)
+        choices.push_back({branchless ? "Continue" : "Exit", UIMSG_Escape, 0});
+
+    std::lock_guard lock(handheldChoicesMutex);
+    if (choices != handheldChoices || frameDialogueTitle != handheldDialogueTitle || frameDialogueText != handheldDialogueText) {
+        handheldChoices = std::move(choices);
+        handheldDialogueTitle = frameDialogueTitle;
+        handheldDialogueText = frameDialogueText;
+        advanceChoicesVersion();
+        highlightedChoice = 0;
+        dialogueScroll = 0;
+        pendingChoice = -1;
+    }
+    if (pendingChoice >= 0) {
+        const HandheldChoice &choice = handheldChoices[pendingChoice];
+        engine->_messageQueue->addMessageCurrentFrame(choice.message, choice.param, 0);
+        pendingChoice = -1;
+    }
+}
+}
+
+void setHandheldDialogueTitle(std::string_view title) {
+    frameDialogueTitle = title;
+}
+
+void setHandheldDialogueText(std::string_view text) {
+    if (!text.empty())
+        frameDialogueText = text;
+}
+
+bool handheldResidentDialogue() {
+    return current_screen_type == SCREEN_HOUSE && currentHouseNpc >= 0
+        && currentHouseNpc < static_cast<int>(houseNpcs.size()) && houseNpcs[currentHouseNpc].type == HOUSE_NPC;
+}
+
+static bool handheldHouseChoices() {
+    return current_screen_type == SCREEN_HOUSE && window_SpeakInHouse && !GUIWindow_Shop::handheldWares()
+        && (currentHouseNpc >= 0 ? currentHouseNpc < std::ssize(houseNpcs) : !houseNpcs.empty());
+}
+
+bool handleHandheldDialogueButton(PlatformKey key) {
+    if (!render || !render->handheldHudEnabled() || GetCurrentMenuID() != MENU_NONE
+            || (current_screen_type != SCREEN_NPC_DIALOGUE && current_screen_type != SCREEN_BRANCHLESS_NPC_DIALOG
+                && current_screen_type != SCREEN_CHANGE_LOCATION && !handheldHouseChoices()))
+        return false;
+
+    std::lock_guard lock(handheldChoicesMutex);
+    int count = handheldChoices.size();
+    if (count == 0)
+        return false;
+
+    switch (key) {
+    case PlatformKey::KEY_GAMEPAD_UP:
+    case PlatformKey::KEY_GAMEPAD_DOWN:
+        highlightedChoice = (highlightedChoice + count + (key == PlatformKey::KEY_GAMEPAD_UP ? -1 : 1)) % count;
+        advanceChoicesVersion();
+        return true;
+    case PlatformKey::KEY_GAMEPAD_L1:
+    case PlatformKey::KEY_GAMEPAD_R1:
+    case PlatformKey::KEY_GAMEPAD_LEFT:
+    case PlatformKey::KEY_GAMEPAD_RIGHT:
+        dialogueScroll += key == PlatformKey::KEY_GAMEPAD_L1 || key == PlatformKey::KEY_GAMEPAD_LEFT ? -1 : 1;
+        advanceChoicesVersion();
+        return true;
+    case PlatformKey::KEY_GAMEPAD_A:
+        pendingChoice = highlightedChoice;
+        return true;
+    case PlatformKey::KEY_GAMEPAD_B:
+        pendingChoice = count - 1;
+        return true;
+    default:
+        return false;
+    }
+}
+
+extern "C" JNIEXPORT jobjectArray JNICALL Java_org_openenroth_game_OpenEnroth_readHandheldChoices(
+        JNIEnv *env, jclass, jint previous) {
+    std::lock_guard lock(handheldChoicesMutex);
+    if (previous == handheldChoicesVersion)
+        return nullptr;
+    jclass stringClass = env->FindClass("java/lang/String");
+    jobjectArray result = env->NewObjectArray(handheldChoices.size() + 5, stringClass, nullptr);
+    if (!result)
+        return nullptr;
+    auto set = [&](int index, std::string_view text) {
+        std::u16string utf16 = txt::utf8ToUtf16(text);
+        jstring label = env->NewString(reinterpret_cast<const jchar *>(utf16.data()), utf16.size());
+        if (label) {
+            env->SetObjectArrayElement(result, index, label);
+            env->DeleteLocalRef(label);
+        }
+    };
+    set(0, std::to_string(handheldChoicesVersion));
+    set(1, std::to_string(highlightedChoice));
+    set(2, std::to_string(dialogueScroll));
+    set(3, handheldDialogueTitle);
+    set(4, handheldDialogueText);
+    for (int i = 0; i < static_cast<int>(handheldChoices.size()); ++i)
+        set(i + 5, handheldChoices[i].label);
+    return result;
+}
+
+extern "C" JNIEXPORT void JNICALL Java_org_openenroth_game_OpenEnroth_selectHandheldChoice(
+        JNIEnv *, jclass, jint version, jint index) {
+    std::lock_guard lock(handheldChoicesMutex);
+    if (version == handheldChoicesVersion && index >= 0 && index < static_cast<int>(handheldChoices.size()))
+        pendingChoice = index;
+}
+
+void recordHandheldHistory(std::string_view text) {
+    std::lock_guard lock(handheldHistoryMutex);
+    if (handheldHistory.size() == 64)
+        handheldHistory.erase(handheldHistory.begin());
+    handheldHistory.emplace_back(text);
+    handheldHistoryVersion = handheldHistoryVersion == INT32_MAX ? 1 : handheldHistoryVersion + 1;
+}
+
+void clearHandheldHistory() {
+    std::lock_guard lock(handheldHistoryMutex);
+    handheldHistory.clear();
+    handheldHistoryVersion = handheldHistoryVersion == INT32_MAX ? 1 : handheldHistoryVersion + 1;
+}
+
+extern "C" JNIEXPORT jobjectArray JNICALL Java_org_openenroth_game_OpenEnroth_readHandheldHistory(
+        JNIEnv *env, jclass, jint previous) {
+    std::lock_guard lock(handheldHistoryMutex);
+    if (previous == handheldHistoryVersion)
+        return nullptr;
+    auto result = env->NewObjectArray(handheldHistory.size() + 1, env->FindClass("java/lang/String"), nullptr);
+    if (!result)
+        return nullptr;
+    auto put = [&](int index, std::string_view text) {
+        auto utf16 = txt::utf8ToUtf16(text);
+        auto value = env->NewString(reinterpret_cast<const jchar *>(utf16.data()), utf16.size());
+        if (value) {
+            env->SetObjectArrayElement(result, index, value);
+            env->DeleteLocalRef(value);
+        }
+    };
+    put(0, std::to_string(handheldHistoryVersion));
+    for (int i = 0; i < std::ssize(handheldHistory); ++i)
+        put(i + 1, handheldHistory[i]);
+    return result;
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_org_openenroth_game_OpenEnroth_readHandheldGold(JNIEnv *, jclass) {
+    return handheldGold.load();
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_org_openenroth_game_OpenEnroth_readHandheldCombat(JNIEnv *, jclass) {
+    return handheldCombatStatus.load();
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_org_openenroth_game_OpenEnroth_canTouchAim(JNIEnv *, jclass) {
+    return handheldAimAvailable.load();
+}
+
+extern "C" JNIEXPORT void JNICALL Java_org_openenroth_game_OpenEnroth_setTouchAim(
+        JNIEnv *, jclass, jboolean held, jint dx, jint dy) {
+    if (handheldAimAvailable.load()) {
+        handheldAiming.store(held);
+        handheldAimX.fetch_add(dx);
+        handheldAimY.fetch_add(dy);
+    }
+}
+#endif
+
 void Engine::Draw() {
+#ifdef __ANDROID__
+    frameDialogueTitle.clear();
+    frameDialogueText.clear();
+    bool npc = current_screen_type == SCREEN_NPC_DIALOGUE;
+    bool branchless = current_screen_type == SCREEN_BRANCHLESS_NPC_DIALOG;
+    bool travel = current_screen_type == SCREEN_CHANGE_LOCATION;
+    bool dialogue = npc || branchless || travel;
+    bool menu = handheldMenuScreen();
+    bool house = current_screen_type == SCREEN_HOUSE || current_screen_type == SCREEN_SHOP_INVENTORY;
+    bool split = render->handheldHudEnabled() && uGameState == GAME_STATE_PLAYING;
+    if (split && _currentLoadedMapId != MAP_INVALID) {
+        handheldGold.store(pParty->GetGold());
+        publishHandheldGuide(_currentLoadedMapId);
+    }
+    bool touchAim = split && current_screen_type == SCREEN_GAME && !pMovie_Track && !gameTimer->isPaused();
+    handheldAimAvailable.store(touchAim);
+    int combatStatus = -1;
+    if (touchAim) {
+        int combat = (pParty->GetRedAlert() || pParty->bTurnBasedModeOn) ? 1 : 0;
+        int running = config->settings.AlwaysRun.value() ? 2 : 0;
+        int turnBased = pParty->bTurnBasedModeOn ? 4 : 0;
+        combatStatus = combat | running | turnBased;
+    }
+    handheldCombatStatus.store(combatStatus);
+    int aimX = handheldAimX.exchange(0);
+    int aimY = handheldAimY.exchange(0);
+    if (!touchAim)
+        handheldAiming.store(false);
+    if (touchAim && (aimX || aimY))
+        mouse->ApplyMouseLook(aimX, aimY);
+
+    auto publishMap = [](bool refreshMap) {
+        if (refreshMap)
+            GameUI_DrawMinimap(Recti(0, 0, 480, 336), viewparams->uMinimapZoom * 2, false);
+        int hero = pParty->hasActiveCharacter() ? pParty->activeCharacterIndex() + 1 : 0;
+        int phase = 0;
+        if (pParty->bTurnBasedModeOn) {
+            if (pTurnEngine->turn_stage == TE_MOVEMENT) {
+                phase = 1;
+            } else if (pTurnEngine->turn_stage == TE_ATTACK && (pTurnEngine->flags & TE_PLAYER_TURN) && hero != 0) {
+                phase = 2;
+            } else {
+                phase = 3;
+                hero = 0;
+            }
+        }
+        std::array<int, 2> companions = {-1, -1};
+        if (!isHirelingsBlockedOnMap(engine->_currentLoadedMapId)) {
+            FlatHirelings hirelings;
+            hirelings.Prepare();
+            for (int slot = 0; slot < static_cast<int>(companions.size()); ++slot) {
+                int index = pParty->hirelingScrollPosition + slot;
+                if (index >= 0 && index < static_cast<int>(hirelings.Size()))
+                    companions[slot] = hirelings.Get(index)->portraitId;
+            }
+        }
+        render->publishHandheldHud(hero, phase, companions, refreshMap);
+    };
+    if (split && house) {
+        drawWorld();
+        drawHUD();
+        bool choices = handheldHouseChoices();
+        if (choices && frameDialogueTitle.empty())
+            setHandheldDialogueTitle(houseTable[window_SpeakInHouse->houseId()].name);
+        publishHandheldChoices(choices, false);
+        render->presentHandheldWorld(handheldWorldViewport, true);
+        // The room movie reuses this framebuffer. Keep the last outside map
+        // and capture only the freshly drawn status and portraits here.
+        if (render->handheldHudNeedsFrame())
+            publishMap(false);
+        drawOverlay();
+        render->swapBuffers();
+        return;
+    }
+
+    if (split && (current_screen_type == SCREEN_GAME || dialogue || menu) && !pMovie_Track) {
+        Recti regularViewport = pViewport;
+        pViewport = handheldWorldViewport;
+        render->ResetUIClipRect();
+        drawWorld(menu || travel);
+        if (dialogue) {
+            render->BeginScene2D();
+            GUI_UpdateWindows();
+            mouse->DrawCursor();
+        } else if (handheldAiming.load()) {
+            render->BeginScene2D();
+            render->FillRect(Recti(314, 179, 13, 2), Color(255, 236, 194));
+            render->FillRect(Recti(319, 174, 2, 13), Color(255, 236, 194));
+        }
+        publishHandheldChoices(npc, branchless, travel);
+        render->presentHandheldWorld(handheldWorldViewport);
+        pViewport = regularViewport;
+        if (dialogue) {
+            render->BeginScene2D();
+            DrawGUI();
+            pParty->updateCharactersAndHirelingsEmotions();
+        } else {
+            drawHUD();
+        }
+        render->DrawTwodVerts();
+        render->EndLines2D();
+        render->EndTextNew();
+        if (render->handheldHudNeedsFrame()) {
+            if (menu) {
+                render->publishHandheldMenu();
+            } else {
+                publishMap(true);
+            }
+        }
+        drawOverlay();
+        render->swapBuffers();
+        return;
+    }
+    publishHandheldChoices(false, false);
+#endif
     drawWorld();
     drawHUD();
     render->flushAndScale();
@@ -442,6 +795,15 @@ Vis_PIDAndDepth Engine::PickMouse(float fPickDepth, int uMouseX, int uMouseY,
 //----- (0044EB12) --------------------------------------------------------
 Vis_PIDAndDepth Engine::PickKeyboard(float pick_depth, Vis_SelectionFilter *sprite_filter, Vis_SelectionFilter *face_filter) {
     if (current_screen_type == SCREEN_GAME) {
+#ifdef __ANDROID__
+        if (render->handheldHudEnabled()) {
+            Recti regularViewport = pViewport;
+            pViewport = handheldWorldViewport;
+            Vis_PIDAndDepth result = vis->PickKeyboard(pick_depth, sprite_filter, face_filter);
+            pViewport = regularViewport;
+            return result;
+        }
+#endif
         return vis->PickKeyboard(pick_depth, sprite_filter, face_filter);
     } else {
         return Vis_PIDAndDepth();

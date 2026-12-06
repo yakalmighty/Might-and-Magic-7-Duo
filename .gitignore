@@ -59,3 +59,11 @@ local.properties
 .claude/settings.local.json
 .claude/plans
 .claude/worktrees/
+.tooling/
+/MM7-Handheld-arm64.apk
+!/android/build-handheld.sh
+
+# Local Android release outputs and signing files
+/Might-and-Magic-7-Duo-*.apk
+*.jks
+*.keystore

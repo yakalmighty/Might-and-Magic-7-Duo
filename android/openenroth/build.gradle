@@ -59,26 +59,26 @@ android {
     ndkVersion "28.1.13356709"
     defaultConfig {
         if (buildAsApplication) {
-            applicationId "org.openenroth.game"
+            applicationId "org.openenroth.handheld"
         }
-        minSdkVersion 16
+        minSdkVersion 24
         targetSdkVersion 31
-        versionCode 1
-        versionName "1.0"
+        versionCode 43
+        versionName "0.2.0"
         externalNativeBuild {
             if ( System.env['GITHUBARCH'] == "universal" || System.env['GITHUBARCH'] == null) {
                 cmake {
                     arguments "-DANDROID_STL=c++_static", "-DOE_BUILD_TESTS=OFF"
                     abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'
                     targets "main"
-                    version "3.24.0+"
+                    version "3.31.6"
                 }
             } else {
                 cmake {
                     arguments "-DANDROID_STL=c++_static", "-DOE_BUILD_TESTS=OFF"
                     abiFilters System.env['GITHUBARCH']
                     targets "main"
-                    version "3.24.0+"
+                    version "3.31.6"
                 }
             }
         }
@@ -90,6 +90,12 @@ android {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+    packagingOptions {
+        jniLibs {
+            // Extract 16 KiB-aligned ELF libraries on platforms with larger memory pages.
+            useLegacyPackaging = true
         }
     }
     lint {
@@ -107,7 +113,7 @@ android {
         externalNativeBuild {
             cmake {
                 path 'jni/CMakeLists.txt'
-                version "3.24.0+"
+                version "3.31.6"
             }
         }
     }

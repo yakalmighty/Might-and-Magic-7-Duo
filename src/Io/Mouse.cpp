@@ -314,8 +314,12 @@ void Io::Mouse::DoMouseLook(Pointi relChange) {
     if (_mouseLook != MouseLookState::Enabled)
         return;
 
-    float modX = relChange.x * engine->config->settings.MouseLookSensitivity.value();
-    float modY = relChange.y * engine->config->settings.MouseLookSensitivity.value();
+    ApplyMouseLook(relChange.x, relChange.y);
+}
+
+void Io::Mouse::ApplyMouseLook(float horizontal, float vertical) {
+    float modX = horizontal * engine->config->settings.MouseLookSensitivity.value();
+    float modY = vertical * engine->config->settings.MouseLookSensitivity.value();
     pParty->_viewPitch -= modY;
     pParty->_viewPitch = std::clamp(pParty->_viewPitch, -320, 320);
     pParty->_viewYaw -= modX;

@@ -29,6 +29,13 @@ class KeyboardController: public PlatformEventFilter, public ProxyEventLoop {
     virtual bool keyPressEvent(const PlatformKeyEvent *event) override;
     virtual bool keyReleaseEvent(const PlatformKeyEvent *event) override;
     virtual void processMessages(PlatformEventHandler *eventHandler) override;
+    void press(PlatformKey key);
+#ifdef __ANDROID__
+    bool gamepadKeyPressEvent(const PlatformGamepadKeyEvent *event) override;
+    bool gamepadKeyReleaseEvent(const PlatformGamepadKeyEvent *event) override;
+    bool gamepadConnectionEvent(const PlatformGamepadEvent *event) override;
+    bool activationEvent(const PlatformWindowEvent *event) override;
+#endif
 
  private:
     /** Whether the key is currently held down. */

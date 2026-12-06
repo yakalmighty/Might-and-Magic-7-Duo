@@ -3114,6 +3114,10 @@ int Actor::DamageMonsterFromParty(Pid a1, unsigned int uActorID_Monster, const V
         }
     }
     pMonster->hp -= uDamageAmount;
+#ifdef __ANDROID__
+    if (uDamageAmount > 0)
+        recordHandheldHistory(fmt::format("{} dealt {} damage to {}", character->name, uDamageAmount, pMonster->GetDisplayName()));
+#endif
     if (uDamageAmount == 0 && !hit_will_stun) {
         character->playReaction(SPEECH_ATTACK_MISS);
         return 0;
@@ -3481,6 +3485,9 @@ void Actor::LootActor() {
             pParty->setHoldingItem(Dst);
         this->carriedItemId = ITEM_NULL;
         if (this->items[0].itemId != ITEM_NULL) {
+#ifdef __ANDROID__
+            recordHandheldHistory(localization->format(LSTR_YOU_FOUND_AN_ITEM_S, this->items[0].GetDisplayName()));
+#endif
             if (!pParty->addItemToParty(&this->items[0])) {
                 pParty->placeHeldItemInInventoryOrDrop();
                 pParty->setHoldingItem(this->items[0]);
@@ -3488,6 +3495,9 @@ void Actor::LootActor() {
             this->items[0].Reset();
         }
         if (this->items[1].itemId != ITEM_NULL) {
+#ifdef __ANDROID__
+            recordHandheldHistory(localization->format(LSTR_YOU_FOUND_AN_ITEM_S, this->items[1].GetDisplayName()));
+#endif
             if (!pParty->addItemToParty(&this->items[1])) {
                 pParty->placeHeldItemInInventoryOrDrop();
                 pParty->setHoldingItem(this->items[1]);
@@ -3520,6 +3530,9 @@ void Actor::LootActor() {
         }
     }
     if (this->items[0].itemId != ITEM_NULL) {
+#ifdef __ANDROID__
+        recordHandheldHistory(localization->format(LSTR_YOU_FOUND_AN_ITEM_S, this->items[0].GetDisplayName()));
+#endif
         if (!pParty->addItemToParty(&this->items[0])) {
             pParty->placeHeldItemInInventoryOrDrop();
             pParty->setHoldingItem(this->items[0]);
@@ -3528,6 +3541,9 @@ void Actor::LootActor() {
         this->items[0].Reset();
     }
     if (this->items[1].itemId != ITEM_NULL) {
+#ifdef __ANDROID__
+        recordHandheldHistory(localization->format(LSTR_YOU_FOUND_AN_ITEM_S, this->items[1].GetDisplayName()));
+#endif
         if (!pParty->addItemToParty(&this->items[1])) {
             pParty->placeHeldItemInInventoryOrDrop();
             pParty->setHoldingItem(this->items[1]);
@@ -4451,6 +4467,10 @@ void ItemDamageFromActor(Pid uObjID, unsigned int uActorID, const Vec3f &pVeloci
                 pActors[uActorID].hp -= damage;
 
                 if (damage > 0) {
+#ifdef __ANDROID__
+                    if (pSpriteObjects[uObjID.id()].spell_caster_pid.type() == OBJECT_Character)
+                        recordHandheldHistory(fmt::format("Spell dealt {} damage to {}", damage, pActors[uActorID].GetDisplayName()));
+#endif
                     if (pActors[uActorID].hp > 0) {
                         Actor::AI_Pain(uActorID, uObjID, 0);
                     } else {

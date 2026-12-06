@@ -8,6 +8,7 @@
 #include <GUI/GUIWindow.h>
 #include <GUI/UI/UIBranchlessDialogue.h>
 #include <Library/Logger/Logger.h>
+#include <Io/KeyboardInputHandler.h>
 #include <Engine/Graphics/Renderer/Renderer.h>
 
 #include <memory>
@@ -33,6 +34,11 @@ FsmAction MainMenuState::enter() {
 }
 
 FsmAction MainMenuState::update() {
+#ifdef __ANDROID__
+    Pointi direction = keyboardInputHandler->pollHandheldMenuDirection();
+    if (direction != Pointi{})
+        _mainMenuUI->moveHandheldHighlight(direction);
+#endif
     std::string_view transition;
     while (engine->_messageQueue->haveMessages()) {
         UIMessageType messageType;

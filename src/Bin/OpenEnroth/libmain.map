@@ -1,6 +1,27 @@
 /* Linker script used when linking libmain.so for Android.
  * Note that SDL_main is declared in SdlMain.cpp. */
 {
-    global: SDL_main;
+    global:
+        SDL_main;
+        Java_org_openenroth_game_OpenEnroth_setHandheldDisplay;
+        Java_org_openenroth_game_OpenEnroth_readHandheldHud;
+        Java_org_openenroth_game_OpenEnroth_readHandheldGuide;
+        Java_org_openenroth_game_OpenEnroth_readHandheldTheme;
+        Java_org_openenroth_game_OpenEnroth_readHandheldMenu;
+        Java_org_openenroth_game_OpenEnroth_setHandheldSticks;
+        Java_org_openenroth_game_OpenEnroth_setHandheldBindings;
+        Java_org_openenroth_game_OpenEnroth_postGamepadButton;
+        Java_org_openenroth_game_OpenEnroth_readHandheldChoices;
+        Java_org_openenroth_game_OpenEnroth_selectHandheldChoice;
+        Java_org_openenroth_game_OpenEnroth_canTouchAim;
+        Java_org_openenroth_game_OpenEnroth_setTouchAim;
+        Java_org_openenroth_game_OpenEnroth_requestPauseCommand;
+        Java_org_openenroth_game_OpenEnroth_readHandheldCombat;
+        Java_org_openenroth_game_OpenEnroth_readHandheldGold;
+        Java_org_openenroth_game_OpenEnroth_readHandheldHistory;
+        Java_org_openenroth_game_OpenEnroth_readMainMenuState;
+        Java_org_openenroth_game_OpenEnroth_readPartyCreation;
+        Java_org_openenroth_game_OpenEnroth_readPartyCreationPortrait;
+        Java_org_openenroth_game_OpenEnroth_editPartyCreation;
     local: *;
 };

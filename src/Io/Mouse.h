@@ -55,6 +55,7 @@ class Mouse {
     void SetMouseLook(MouseLookState look);
     void ToggleMouseLook();
     void DoMouseLook(Pointi relChange);
+    void ApplyMouseLook(float horizontal, float vertical);
     void RestoreMouseLook();
     MouseLookState _mouseLook = MouseLookState::Disabled;
 };

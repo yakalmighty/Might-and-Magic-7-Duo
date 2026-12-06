@@ -7,6 +7,11 @@
 
 #include "Library/Color/Color.h"
 
+#ifdef __ANDROID__
+void recordHandheldHistory(std::string_view text);
+void clearHandheldHistory();
+#endif
+
 class StatusBar {
  public:
     static const int EVENT_DURATION = 2000; // 2s
@@ -30,7 +35,18 @@ class StatusBar {
     }
 
     template<class... Args> void setEvent(LstrId locId, Args &&... args) {
-        setEvent(localization->format(locId, std::forward<Args>(args)...));
+        auto text = localization->format(locId, std::forward<Args>(args)...);
+#ifdef __ANDROID__
+        switch (locId) {
+        case LSTR_YOU_FOUND_AN_ITEM_S:
+        case LSTR_YOU_FOUND_D_GOLD_AND_AN_ITEM_S:
+            recordHandheldHistory(text);
+            break;
+        default:
+            break;
+        }
+#endif
+        setEvent(text);
     }
 
     template<class... Args> void setEventShort(LstrId locId, Args &&... args) {

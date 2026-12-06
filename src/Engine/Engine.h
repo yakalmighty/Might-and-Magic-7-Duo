@@ -109,7 +109,7 @@ class Engine {
     void StackPartyTorchLight();
     void DrawParticles();
     void Draw();
-    void drawWorld();
+    void drawWorld(bool drawPausedWorld = false);
     void drawHUD();
     void drawOverlay();
     void DrawGUI();

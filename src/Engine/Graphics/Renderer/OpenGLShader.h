@@ -23,6 +23,10 @@ class OpenGLShader {
 
     [[nodiscard]] bool load(const Blob &vertSource, const Blob &fragSource, bool openGLES, const FileSystem *pwd);
     void release();
+#ifdef __ANDROID__
+    bool isResident() const;
+    void forgetProgram() { _id = 0; }
+#endif
 
     [[nodiscard]] int uniformLocation(const char *name) const;
     // No attribLocation() - use vertex buffers.

@@ -3,6 +3,7 @@
 #include <string>
 #include <utility>
 #include <memory>
+#include <optional>
 
 #include "Engine/Engine.h"
 #include "Engine/AssetsManager.h"
@@ -317,7 +318,7 @@ void DrawPopupWindow(int uX, int uY, int uWidth, int uHeight) {
 }
 
 //----- (0041D895) --------------------------------------------------------
-void GameUI_DrawItemInfo(Item *inspect_item) {
+void GameUI_DrawItemInfo(Item *inspect_item, const Recti *focusedItem = nullptr, std::optional<int> price = std::nullopt) {
     unsigned int frameXpos;     // eax@3
     int v34;             // esi@81
     int v85;
@@ -356,7 +357,7 @@ void GameUI_DrawItemInfo(Item *inspect_item) {
     if (inspect_item->isGold())
         GoldAmount = inspect_item->goldAmount;
 
-    if (pParty->hasActiveCharacter()) {
+    if (!focusedItem && pParty->hasActiveCharacter()) {
         SpeechId speech = SPEECH_NONE;
 
         // try to identify
@@ -391,7 +392,26 @@ void GameUI_DrawItemInfo(Item *inspect_item) {
         }
     }
 
+    auto placeFocusedPopup = [&] {
+        if (!focusedItem)
+            return;
+        // The split shop view crops the room to 468×352. Inventory can use the full width.
+        int right = price ? 460 : 632;
+        int bottom = price ? 344 : 340;
+        iteminfo_window.x = focusedItem->center().x < right / 2 ? right - iteminfo_window.w : 8;
+        iteminfo_window.y = 8;
+        Recti lower = iteminfo_window;
+        lower.y = std::max(8, bottom - iteminfo_window.h);
+        auto overlap = [focusedItem](const Recti &popup) {
+            Recti intersection = popup & *focusedItem;
+            return intersection.isEmpty() ? 0 : intersection.w * intersection.h;
+        };
+        if (overlap(lower) < overlap(iteminfo_window))
+            iteminfo_window = lower;
+    };
+
     if (inspect_item->IsBroken()) {
+        placeFocusedPopup();
         GUIWindow::DrawMessageBox(iteminfo_window, "");
         render->SetUIClipRect(Recti(
             iteminfo_window.x + 12, iteminfo_window.y + 12,
@@ -411,6 +431,7 @@ void GameUI_DrawItemInfo(Item *inspect_item) {
     }
 
     if (!inspect_item->IsIdentified()) {
+        placeFocusedPopup();
         GUIWindow::DrawMessageBox(iteminfo_window, "");
         render->SetUIClipRect(Recti(
             iteminfo_window.x + 12, iteminfo_window.y + 12,
@@ -529,6 +550,7 @@ void GameUI_DrawItemInfo(Item *inspect_item) {
     }
     iteminfo_window.w += 12;
     iteminfo_window.h += (unsigned int)v85;
+    placeFocusedPopup();
 
     // flush draw before starting popup window
     render->DrawTwodVerts();
@@ -597,10 +619,8 @@ void GameUI_DrawItemInfo(Item *inspect_item) {
             GUIWindow::DrawText(assets->pFontComic.get(), {100, iteminfo_window.h - 2 * assets->pFontComic->GetHeight()}, colorTable.White, txt4, iteminfo_window);
         }
 
-        auto txt2 = fmt::format(
-            "{}: {}", localization->str(LSTR_VALUE),
-            inspect_item->GetValue()
-        );
+        auto txt2 = price ? fmt::format("{} {}", *price, localization->str(LSTR_GOLD))
+                               : fmt::format("{}: {}", localization->str(LSTR_VALUE), inspect_item->GetValue());
         GUIWindow::DrawText(assets->pFontComic.get(), {100, iteminfo_window.h - assets->pFontComic->GetHeight()}, colorTable.White, txt2, iteminfo_window);
 
         std::string txt3;
@@ -619,6 +639,27 @@ void GameUI_DrawItemInfo(Item *inspect_item) {
         render->ResetUIClipRect();
     }
 }
+
+#ifdef __ANDROID__
+void drawHandheldShopItemInfo(Item item, const Recti &bounds, int price) {
+    item.SetIdentified();
+    GameUI_DrawItemInfo(&item, &bounds, price);
+}
+
+void drawHandheldInventoryItemInfo(Item item, const Recti &bounds) {
+    GameUI_DrawItemInfo(&item, &bounds);
+}
+
+void drawHandheldItemFocus(const Recti &rect) {
+    constexpr int border = 2;
+    int x = rect.x - border;
+    int y = rect.y - border;
+    render->FillRect({x, y, rect.w + 2 * border, border}, colorTable.Sunflower);
+    render->FillRect({x, rect.y + rect.h, rect.w + 2 * border, border}, colorTable.Sunflower);
+    render->FillRect({x, rect.y, border, rect.h}, colorTable.Sunflower);
+    render->FillRect({rect.x + rect.w, rect.y, border, rect.h}, colorTable.Sunflower);
+}
+#endif
 
 /**
  * Render the monster info popup
@@ -1262,7 +1303,7 @@ void CharacterUI_StatsTab_ShowHint() {
 }
 
 //----- (00410B28) --------------------------------------------------------
-void DrawSpellDescriptionPopup(SpellId spell_id) {
+void DrawSpellDescriptionPopup(SpellId spell_id, const Recti *focusedIcon) {
     SpellInfo *spell;             // esi@1
     unsigned int v3;              // eax@2
 
@@ -1296,6 +1337,12 @@ void DrawSpellDescriptionPopup(SpellId spell_id) {
     if (frameRect.h < 150)
         frameRect.h = 150;
     frameRect.w = pViewport.w;
+    if (focusedIcon) {
+        // The lower spellbook captures the first 468 by 352 pixels of this frame.
+        frameRect.x = 7;
+        frameRect.w = 454;
+        frameRect.y = focusedIcon->center().y < 175 ? std::max(5, 318 - frameRect.h) : 5;
+    }
     GUIWindow::DrawMessageBox(frameRect, "");
     frameRect.w -= 12;
     frameRect.h -= 12;

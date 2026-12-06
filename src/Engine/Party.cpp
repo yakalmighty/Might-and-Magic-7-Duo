@@ -160,8 +160,9 @@ void Party::Zero() {
 void ActionQueue::Reset() { uNumActions = 0; }
 
 //----- (004760C1) --------------------------------------------------------
-void ActionQueue::Add(PartyAction action) {
-    if (uNumActions < 30) pActions[uNumActions++] = action;
+void ActionQueue::Add(PartyAction action, float strength) {
+    if (uNumActions < 30)
+        pActions[uNumActions++] = {action, strength};
 }
 
 bool Party::checkPartyPerceptionAgainstCurrentMap() {
@@ -470,6 +471,9 @@ void Party::createDefaultParty() {
 
 //----- (004917CE) --------------------------------------------------------
 void Party::Reset() {
+#ifdef __ANDROID__
+    clearHandheldHistory();
+#endif
     Zero();
 
     eyeLevel = engine->config->gameplay.PartyEyeLevel.value();
@@ -873,6 +877,10 @@ void Party::partyFindsGold(int amount, GoldReceivePolicy policy) {
         }
     }
     AddGold(goldToGain - hirelingSalaries);
+#ifdef __ANDROID__
+    if (goldToGain > static_cast<unsigned>(hirelingSalaries) && !status.empty())
+        recordHandheldHistory(status);
+#endif
     if (status.length() > 0)
         engine->_statusBar->setEvent(status);
 }
@@ -985,10 +993,11 @@ int getTravelTime() {
 // 6BD07C: using guessed type int uDefaultTravelTime_ByFoot;
 
 //----- (004760D5) --------------------------------------------------------
-PartyAction ActionQueue::Next() {
-    if (!uNumActions) return PARTY_INVALID;
+ActionQueue::Entry ActionQueue::Next() {
+    if (!uNumActions)
+        return {};
 
-    PartyAction result = pActions[0];
+    Entry result = pActions[0];
     for (unsigned int i = 0; i < uNumActions - 1; ++i)
         pActions[i] = pActions[i + 1];
     --uNumActions;

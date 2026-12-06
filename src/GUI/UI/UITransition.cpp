@@ -95,6 +95,25 @@ GUIWindow_Travel::GUIWindow_Travel() : GUIWindow_Transition(WINDOW_TRAVEL, SCREE
 void GUIWindow_Travel::Update() {
     MapId destinationMap = pOutdoor->getTravelDestination(pParty->pos.x, pParty->pos.y).map();
 
+    std::string destinationName;
+    std::string prompt;
+    if (destinationMap != MAP_INVALID) {
+        destinationName = pMapTable->pInfos[destinationMap].name;
+        int days = getTravelTime();
+        prompt = localization->format(days == 1 ? LSTR_IT_WILL_TAKE_D_DAY_TO_CROSS_TO_S
+                                                : LSTR_IT_WILL_TAKE_D_DAYS_TO_TRAVEL_TO_S, days, destinationName);
+        prompt += "\n \n";
+        prompt += localization->format(LSTR_DO_YOU_WISH_TO_LEAVE_S_1, pMapTable->pInfos[engine->_currentLoadedMapId].name);
+    }
+
+#ifdef __ANDROID__
+    if (render->handheldHudEnabled()) {
+        setHandheldDialogueTitle(destinationName);
+        setHandheldDialogueText(prompt);
+        return;
+    }
+#endif
+
     render->DrawQuad2D(_dialogueBackground, {477, 0});
     render->DrawQuad2D(game_ui_right_panel_frame, {468, 0});
     render->DrawQuad2D(_transitionIcon, {pNPCPortraits_x[0][0], pNPCPortraits_y[0][0]});
@@ -104,20 +123,11 @@ void GUIWindow_Travel::Update() {
         Recti travel_window = pPrimaryWindow->frameRect;
         travel_window.x = 493;
         travel_window.w = 126;
-        DrawTitleText(assets->pFontCreate.get(), 0, 4, colorTable.White, pMapTable->pInfos[destinationMap].name, 3, travel_window);
+        DrawTitleText(assets->pFontCreate.get(), 0, 4, colorTable.White, destinationName, 3, travel_window);
         travel_window.x = SIDE_TEXT_BOX_POS_X;
         travel_window.w = SIDE_TEXT_BOX_WIDTH;
-
-        std::string str;
-        if (getTravelTime() == 1) {
-            str = localization->format(LSTR_IT_WILL_TAKE_D_DAY_TO_CROSS_TO_S, 1, pMapTable->pInfos[destinationMap].name);
-        } else {
-            str = localization->format(LSTR_IT_WILL_TAKE_D_DAYS_TO_TRAVEL_TO_S, getTravelTime(), pMapTable->pInfos[destinationMap].name);
-        }
-        str += "\n \n";
-        str += localization->format(LSTR_DO_YOU_WISH_TO_LEAVE_S_1, pMapTable->pInfos[engine->_currentLoadedMapId].name);
-
-        DrawTitleText(assets->pFontCreate.get(), 0, (212 - assets->pFontCreate->CalcTextHeight(str, travel_window.w, 0)) / 2 + 101, colorTable.White, str, 3, travel_window);
+        int y = (212 - assets->pFontCreate->CalcTextHeight(prompt, travel_window.w, 0)) / 2 + 101;
+        DrawTitleText(assets->pFontCreate.get(), 0, y, colorTable.White, prompt, 3, travel_window);
     }
 }
 

@@ -76,6 +76,12 @@ void OpenGLShader::release() {
     _id = 0;
 }
 
+#ifdef __ANDROID__
+bool OpenGLShader::isResident() const {
+    return _id != 0 && glIsProgram(_id);
+}
+#endif
+
 int OpenGLShader::uniformLocation(const char *name) const {
     assert(isValid());
 

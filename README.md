@@ -1,131 +1,35 @@
-# OpenEnroth
+# Might and Magic 7D
 
-[![Build](https://github.com/OpenEnroth/OpenEnroth/actions/workflows/build_release.yml/badge.svg)](https://github.com/OpenEnroth/OpenEnroth/actions/workflows/build_release.yml)
-[![Lint](https://github.com/OpenEnroth/OpenEnroth/actions/workflows/lint.yml/badge.svg)](https://github.com/OpenEnroth/OpenEnroth/actions/workflows/lint.yml)
+[**Download v0.2.0 for Android ARM64**](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/tag/v0.2.0) · [Setup and troubleshooting](HANDHELD.md) · [Credits and licenses](CREDITS.md)
 
-OpenEnroth is an open-source reimplementation of the Might & Magic VI-VIII game engine, allowing you to play the
-original games on modern platforms. It uses the original game data, so you will need a copy of the game to play.
+Might and Magic 7D is an unofficial [OpenEnroth](https://github.com/OpenEnroth/OpenEnroth) fork for playing *Might and Magic VII: For Blood and Honor* on dual-screen Android handhelds. This beta was tested on the **Retroid Pocket Duo**. The **AYN Thor** is a target device. Compatibility depends on the firmware exposing the lower panel as an Android secondary display.
 
-Currently only MM7 is playable. MM6 and MM8 support is planned — check the
-[milestones](https://github.com/OpenEnroth/OpenEnroth/milestones) to see where we're at.
+This download contains the open-source port. Bring the game data from your own installed copy of [Might and Magic VII](https://www.gog.com/en/game/might_and_magic_7_for_blood_and_honor).
 
-Supported platforms: **Windows**, **Linux**, **macOS**, and **Android** (experimental).
+## What Duo adds
 
-![screenshot_main](https://user-images.githubusercontent.com/24377109/79051217-491a7800-7c2f-11ea-85c7-f9120b7d79dd.png)
+- **16:9 upper gameplay and an interactive lower screen.** Keep a live map, party and hireling portraits, and common actions in reach. A gold border identifies the hero acting in turn-based combat. The Combat panel opens automatically when combat starts.
+- **Controller and touch controls.** Move with the left stick, look with the right, or hold and drag to aim. Use the tappable Xbox-style diagram to remap gameplay buttons.
+- **Lower-screen conversations and books.** Browse NPC choices, the journal, party sheets, and the spellbook while the top screen keeps the world or speaker in view. The interface theme follows the party's alignment.
+- **Controller-friendly menus.** Move a focus cursor with the D-pad or left stick. Inspect items and spells, buy highlighted shop items, equip highlighted inventory items, and navigate the title, save, and load menus.
+- **Split party creation.** Edit the selected hero's name, race, gender, and class beside a large portrait and pick starting skills with touch. Adjust attributes on the upper screen.
+- **In-game quest guide.** Get an offline next-step suggestion from your location, quest flags, and inventory. Read active quests, browse online walkthroughs, or open the bundled offline PDF on the lower display.
+- **Quick save and quick load.** Bring over existing PC saves without replacing your handheld autosave or quicksaves by following the import steps.
 
-# Download
+## Quick start
 
-Prebuilt binaries are available from our [releases page](https://github.com/OpenEnroth/OpenEnroth/releases).
+1. Install your GOG copy on your PC and download the APK and release source bundle from the [0.2.0 release](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/tag/v0.2.0).
+2. Extract the source archive. Install [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools), enable USB debugging on your handheld, and authorize your PC.
+3. Run the Windows installer from the extracted folder. Substitute the two paths on your PC.
 
-Currently only nightly builds are available, which may have bugs. A stable release is in progress — see the
-[v0.1 milestone](https://github.com/OpenEnroth/OpenEnroth/milestone/1).
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\android\install-handheld.ps1" -GamePath "C:\GOG Games\Might and Magic 7" -Apk "C:\Downloads\Might-and-Magic-7D-0.2.0-arm64.apk"
+   ```
 
-# Discord
+4. Enable the lower display and launch **Might and Magic 7D** on the upper display.
 
-Join our Discord to discuss, track progress, or get involved in development.
+See the [detailed setup guide](HANDHELD.md) for file locations, save import and backup, controls, and source builds. Submit Duo-specific bugs to this repository. Upstream development information is in [HACKING.md](HACKING.md).
 
-[![Discord channel invite](https://img.shields.io/badge/chat-on%20discord-green.svg)](https://discord.gg/jRCyPtq) 
+## License and credits
 
-
-# Getting Started
-
-You will need two things: the OpenEnroth binary and the original Might and Magic VII game data.
-
-## Getting the game data
-
-You can buy Might and Magic VII from [GOG.com](https://www.gog.com/en/game/might_and_magic_7_for_blood_and_honor).
-Copies from other sources (e.g. an original retail disc) should also work.
-
-At the very least, OpenEnroth requires the `ANIMS`, `DATA`, `MUSIC` and `SOUNDS` directories from the game data.
-
-### Non-GOG versions
-
-Install or extract your copy of the game as normal.
-
-### GOG Version
-
-#### Windows
-
-On Windows, run the GOG installer to extract the game data to your computer.
-
-#### Linux and macOS
-
-The installer cannot be run directly on Linux and macOS, but you can use `innoextract` to extract its contents.
-
-* On macOS, install [Homebrew](https://brew.sh/) if you don't have it already and run `brew install innoextract`
-* On Linux, the exact command depends on your distribution:
-  * Ubuntu or Debian-based (including Linux Mint, Pop!OS, etc): `sudo apt install -y innoextract`
-  * Fedora or other RedHat-based (*except* "immutable" distributions like Bazzite): `sudo dnf install -y innoextract`
-  * For other systems, [Repology](https://repology.org/project/innoextract/versions) lists the package name for most distributions.
-
-Once you have innoextract, run:
-
-`innoextract -e -d <new game data directory> <path to GOG installer .exe>`
-
-### Game Assets Path Override
-
-You can set an environment variable called `OPENENROTH_MM7_PATH` to point to the location of the game data.
-If set, OpenEnroth will look for game assets only in that location. You may want to add this to your shell
-profile (e.g. `~/.profile` on Linux or `~/.zshrc` on Mac):
-
-```
-export OPENENROTH_MM7_PATH="<path-to-mm7-game-assets>"
-```
-
-## Installing OpenEnroth
-
-### Windows
-
-1. Download `OpenEnroth_nightly_Windows_x86_64_RelWithDebInfo.zip` (`x86` for 32-bit Windows) from the
-   [releases page](https://github.com/OpenEnroth/OpenEnroth/releases).
-2. Unzip `OpenEnroth.exe` and `OpenEnroth.pdb` into the directory containing the game data.
-3. Run `OpenEnroth.exe`.
-
-### macOS
-
-1. Move the game data to `~/Library/Application Support/OpenEnroth`, creating this directory if needed.
-2. Download `OpenEnroth_nightly_macOS_arm64_RelWithDebInfo.dmg` (`x86_64` for Intel Macs) from the
-   [releases page](https://github.com/OpenEnroth/OpenEnroth/releases), open it and drag `OpenEnroth.app` into
-   `Applications`.
-3. Run `xattr -rc /Applications/OpenEnroth.app`. This clears the quarantine flag — macOS will refuse to
-   launch unsigned binaries without this step.
-4. Run `OpenEnroth.app`.
-
-### Linux
-
-OpenEnroth ships for Linux as a Flatpak package.
-
-1. Check for Flatpak support:
-   * Run `flatpak --version`. If you get a version number, you're ready; otherwise visit
-     [https://flatpak.org/setup/](https://flatpak.org/setup/) for setup instructions.
-2. Install OpenEnroth:
-   * Download the `OpenEnroth_nightly_Linux_x86_64_RelWithDebInfo.flatpak` package from the [releases page](https://github.com/OpenEnroth/OpenEnroth/releases).
-   * Run `flatpak install --user /path/to/OpenEnroth_nightly_Linux_x86_64_RelWithDebInfo.flatpak`.
-   * Create `~/.var/app/io.github.openenroth.openenroth/data/mm7/data/`
-   * Move the game data (at least `ANIMS`, `DATA`, `MUSIC` and `SOUNDS`) into this new directory.
-3. Run OpenEnroth from your application menu or using `flatpak run io.github.openenroth.openenroth`.
-
-### Android (Experimental)
-
-Android is not actively tested by the dev team — expect issues and be prepared to troubleshoot.
-
-1. Download `OpenEnroth_nightly_Android_universal_RelWithDebInfo.apk` from the [releases page](https://github.com/OpenEnroth/OpenEnroth/releases).
-2. Install the APK on your device (you will need to allow installation from unknown sources in your device settings).
-3. Copy the game data (`ANIMS`, `DATA`, `MUSIC` and `SOUNDS`) to
-   `/sdcard/Android/data/io.github.openenroth.openenroth/files/` on your device.
-
-
-# Development
-
-See [HACKING.md](HACKING.md) for build instructions, code style guidelines, and contribution guidelines.
-
-
-# Screenshots
-
-![screenshot_1](https://user-images.githubusercontent.com/24377109/79051879-f04cde80-7c32-11ea-939d-1dcc97b46f5d.png)
-
-![screenshot_2](https://user-images.githubusercontent.com/24377109/79051881-f17e0b80-7c32-11ea-82cd-5e4993a1c071.png)
-
-![screenshot_3](https://user-images.githubusercontent.com/24377109/79051882-f3e06580-7c32-11ea-974f-414f68394190.png)
-
-![screenshot_4](https://user-images.githubusercontent.com/24377109/79051883-f5119280-7c32-11ea-801c-1595709d8060.png)
+The port uses the upstream [GNU LGPL v3 license](LICENSE). The [credits](CREDITS.md) list the original game team, OpenEnroth contributors, dependencies, and walkthrough authors. Duo is a fan project and is unaffiliated with the original game rights holders.

@@ -13,6 +13,11 @@ class GUIWindow_MainMenu : public GUIWindow {
     virtual void Update() override;
 
     void processMessage(UIMessageType messageType);
+#ifdef __ANDROID__
+    static GUIWindow_MainMenu *handheldMainMenu();
+    void moveHandheldHighlight(Pointi direction);
+    void selectHandheldOption();
+#endif
 
  protected:
     GUIButton *pBtnExit = nullptr;
@@ -26,4 +31,11 @@ class GUIWindow_MainMenu : public GUIWindow {
     std::shared_ptr<GraphicsImage> ui_mainmenu_load;
     std::shared_ptr<GraphicsImage> ui_mainmenu_credits;
     std::shared_ptr<GraphicsImage> ui_mainmenu_exit;
+
+#ifdef __ANDROID__
+ private:
+    int _handheldSelection = 0;
+    bool _donationSelected = false;
+    bool _usingHandheldNavigation = false;
+#endif
 };

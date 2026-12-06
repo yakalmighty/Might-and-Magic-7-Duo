@@ -27,6 +27,7 @@
 #include "GUI/GUIMessageQueue.h"
 #include "GUI/UI/ItemGrid.h"
 #include "GUI/UI/UIHouses.h"
+#include "GUI/UI/UIPopup.h"
 #include "GUI/UI/UIStatusBar.h"
 
 #include "Io/Mouse.h"
@@ -375,7 +376,7 @@ void GUIWindow_WeaponShop::shopWaresDialogue(bool isSpecial) {
         bool itemPresent = (isSpecial ? pParty->specialItemsInShops[houseId()][i].itemId : pParty->standartItemsInShops[houseId()][i].itemId) != ITEM_NULL;
         if (itemPresent) {
             int itemPosX = 60 - shop_ui_items_in_store[i]->width() / 2 + item_X;
-            render->DrawQuad2D(shop_ui_items_in_store[i], {itemPosX, weaponYPos[i] + 30});
+            drawWare(i, {itemPosX, weaponYPos[i] + 30});
         }
 
         item_X += 70;
@@ -443,11 +444,11 @@ void GUIWindow_ArmorShop::shopWaresDialogue(bool isSpecial) {
         if (itemPresent) {
             if (i >= 4) {
                 int itemPosX = 90 - shop_ui_items_in_store[i]->width() / 2 + item_x - 420;
-                render->DrawQuad2D(shop_ui_items_in_store[i], {itemPosX, 126});
+                drawWare(i, {itemPosX, 126});
             } else {
                 int x = ((86 - (shop_ui_items_in_store[i]->width() / 2)) + item_x);
                 int y = (98 - (shop_ui_items_in_store[i]->height()));
-                render->DrawQuad2D(shop_ui_items_in_store[i], {x, y});
+                drawWare(i, {x, y});
             }
         }
         item_x += 105;
@@ -544,7 +545,7 @@ void GUIWindow_MagicAlchemyShop::shopWaresDialogue(bool isSpecial) {
             if ((i == 5 || i == 11) && itemx > 457 - (shop_ui_items_in_store[i]->width()))
                 itemx = 457 - (shop_ui_items_in_store[i]->width());
 
-            render->DrawQuad2D(shop_ui_items_in_store[i], {itemx, itemy});
+            drawWare(i, {itemx, itemy});
         }
     }
 
@@ -721,17 +722,106 @@ std::vector<DialogueId> GUIWindow_AlchemyShop::listShopLearnableSkills() {
     return {DIALOGUE_LEARN_ALCHEMY, DIALOGUE_LEARN_MONSTER_ID};
 }
 
+void GUIWindow_Shop::drawWare(int slot, Pointi position) {
+    const auto &image = shop_ui_items_in_store[slot];
+    render->DrawQuad2D(image, position);
+#ifdef __ANDROID__
+    _wareBounds[slot] = Recti(position.x, position.y, image->width(), image->height());
+#endif
+}
+
+#ifdef __ANDROID__
+GUIWindow_Shop *GUIWindow_Shop::handheldWares() {
+    if (!render->handheldHudEnabled() || current_screen_type != SCREEN_HOUSE || GetCurrentMenuID() != MENU_NONE)
+        return nullptr;
+    auto *shop = dynamic_cast<GUIWindow_Shop *>(window_SpeakInHouse.get());
+    if (!shop || (shop->_currentDialogue != DIALOGUE_SHOP_BUY_STANDARD
+                  && shop->_currentDialogue != DIALOGUE_SHOP_BUY_SPECIAL))
+        return nullptr;
+    return shop;
+}
+
+void GUIWindow_Shop::moveHandheldCursor(Pointi direction) {
+    int columns = buildingType() == HOUSE_TYPE_ARMOR_SHOP ? 4 : 6;
+    int next = -1;
+    int bestDistance = static_cast<int>(_wareBounds.size());
+    for (int slot = 0; slot < std::ssize(_wareBounds); ++slot) {
+        if (_wareBounds[slot].w == 0)
+            continue;
+        if (_focusedWare < 0) {
+            next = slot;
+            break;
+        }
+        int dx = slot % columns - _focusedWare % columns;
+        int dy = slot / columns - _focusedWare / columns;
+        if (direction.x != 0 ? (dy != 0 || dx * direction.x <= 0) : dy * direction.y <= 0)
+            continue;
+        if (std::abs(dx) < bestDistance) {
+            bestDistance = std::abs(dx);
+            next = slot;
+        }
+    }
+    if (next >= 0) {
+        _focusedWare = next;
+        _focusPosition = _wareBounds[next].center();
+        EngineIocContainer::ResolveMouse()->setPosition(_focusPosition);
+    }
+}
+
+bool GUIWindow_Shop::confirmHandheldPurchase() {
+    if (_focusedWare < 0 || EngineIocContainer::ResolveMouse()->position() != _focusPosition)
+        return false;
+
+    Item &item = _currentDialogue == DIALOGUE_SHOP_BUY_SPECIAL
+        ? pParty->specialItemsInShops[houseId()][_focusedWare]
+        : pParty->standartItemsInShops[houseId()][_focusedWare];
+    if (item.itemId == ITEM_NULL)
+        return true; // A second press before the next frame must not buy another item.
+
+    if (checkIfPlayerCanInteract())
+        buyWare(item);
+    else
+        pAudioPlayer->playUISound(SOUND_error);
+    return true;
+}
+
+void GUIWindow_Shop::drawHandheldInspection(bool isSpecial) {
+    if (_focusedWare < 0)
+        return;
+    const Recti &rect = _wareBounds[_focusedWare];
+    if (rect.w == 0 || EngineIocContainer::ResolveMouse()->position() != _focusPosition) {
+        _focusedWare = -1;
+        return;
+    }
+
+    Item item = isSpecial ? pParty->specialItemsInShops[houseId()][_focusedWare]
+                          : pParty->standartItemsInShops[houseId()][_focusedWare];
+    if (pParty->hasActiveCharacter()) {
+        int price = PriceCalculator::itemBuyingPriceForPlayer(&pParty->activeCharacter(),
+                item.GetValue(), houseTable[houseId()].fPriceMultiplier);
+        drawHandheldShopItemInfo(item, rect, price);
+    }
+    drawHandheldItemFocus(rect);
+}
+#endif
+
 void GUIWindow_Shop::houseSpecificDialogue() {
+#ifdef __ANDROID__
+    _wareBounds.fill({});
+#endif
     switch (_currentDialogue) {
       case DIALOGUE_MAIN:
         mainDialogue();
         break;
       case DIALOGUE_SHOP_BUY_STANDARD:
-        shopWaresDialogue(false);
+      case DIALOGUE_SHOP_BUY_SPECIAL: {
+        bool isSpecial = _currentDialogue == DIALOGUE_SHOP_BUY_SPECIAL;
+        shopWaresDialogue(isSpecial);
+#ifdef __ANDROID__
+        drawHandheldInspection(isSpecial);
+#endif
         break;
-      case DIALOGUE_SHOP_BUY_SPECIAL:
-        shopWaresDialogue(true);
-        break;
+      }
       case DIALOGUE_SHOP_DISPLAY_EQUIPMENT:
         displayEquipmentDialogue();
         break;
@@ -754,6 +844,10 @@ void GUIWindow_Shop::houseSpecificDialogue() {
 }
 
 void GUIWindow_Shop::houseDialogueOptionSelected(DialogueId option) {
+#ifdef __ANDROID__
+    _focusedWare = -1;
+    _wareBounds.fill({});
+#endif
     _currentDialogue = option;
     if (option == DIALOGUE_SHOP_BUY_STANDARD || option == DIALOGUE_SHOP_BUY_SPECIAL) {
         if (pParty->PartyTimes.shopNextRefreshTime[houseId()] < pParty->GetPlayingTime()) {
@@ -803,6 +897,10 @@ std::vector<DialogueId> GUIWindow_AlchemyShop::listDialogueOptions() {
 }
 
 void GUIWindow_Shop::updateDialogueOnEscape() {
+#ifdef __ANDROID__
+    _focusedWare = -1;
+    _wareBounds.fill({});
+#endif
     if (IsSkillLearningDialogue(_currentDialogue)) {
         _currentDialogue = DIALOGUE_LEARN_SKILLS;
         return;
@@ -1062,51 +1160,55 @@ void GUIWindow_Shop::houseScreenClick() {
                 return;
             }
 
-            float fPriceMultiplier = houseTable[houseId()].fPriceMultiplier;
-            int uPriceItemService = PriceCalculator::itemBuyingPriceForPlayer(&pParty->activeCharacter(), boughtItem->GetValue(), fPriceMultiplier);
-            int stealResult = 0;
-            int stealDifficulty = 0;
-            int fine;
-            if (engine->_currentLoadedMapId != MAP_INVALID)
-                stealDifficulty = pMapTable->pInfos[engine->_currentLoadedMapId].baseStealingFine;
-            int partyReputation = pParty->GetPartyReputation();
-            if (isStealingModeActive()) {
-                stealResult = pParty->activeCharacter().StealFromShop(boughtItem, stealDifficulty, partyReputation, 0, &fine);
-                if (!stealResult) {
-                    // caught stealing no item
-                    processStealingResult(0, fine);
-                    return;
-                }
-            } else if (pParty->GetGold() < uPriceItemService) {
-                playHouseSound(houseId(), HOUSE_SOUND_GENERAL_NOT_ENOUGH_GOLD);
-                engine->_statusBar->setEvent(LSTR_YOU_DONT_HAVE_ENOUGH_GOLD);
-                return;
-            }
-
-            if (std::optional<Pointi> gridPos = pParty->activeCharacter().inventory.findSpace(*boughtItem)) {
-                boughtItem->SetIdentified();
-                InventoryEntry entry = pParty->activeCharacter().inventory.add(*gridPos, *boughtItem);
-                if (stealResult != 0) {  // stolen
-                    entry->SetStolen();
-                    processStealingResult(stealResult, fine);
-                } else {
-                    _transactionPerformed = true;
-                    pParty->TakeGold(uPriceItemService);
-                }
-                boughtItem->Reset();
-                pParty->activeCharacter().playReaction(SPEECH_ITEM_BUY);
-                return;
-            } else {
-                pParty->activeCharacter().playReaction(SPEECH_NO_ROOM);
-                engine->_statusBar->setEvent(LSTR_PACK_IS_FULL);
-                return;
-            }
+            buyWare(*boughtItem);
             break;
         }
 
         default:
             // Do nothing
             break;
+    }
+}
+
+void GUIWindow_Shop::buyWare(Item &item) {
+    float fPriceMultiplier = houseTable[houseId()].fPriceMultiplier;
+    int uPriceItemService = PriceCalculator::itemBuyingPriceForPlayer(&pParty->activeCharacter(), item.GetValue(), fPriceMultiplier);
+    int stealResult = 0;
+    int stealDifficulty = 0;
+    int fine;
+    if (engine->_currentLoadedMapId != MAP_INVALID)
+        stealDifficulty = pMapTable->pInfos[engine->_currentLoadedMapId].baseStealingFine;
+    int partyReputation = pParty->GetPartyReputation();
+    if (isStealingModeActive()) {
+        stealResult = pParty->activeCharacter().StealFromShop(&item, stealDifficulty, partyReputation, 0, &fine);
+        if (!stealResult) {
+            // caught stealing no item
+            processStealingResult(0, fine);
+            return;
+        }
+    } else if (pParty->GetGold() < uPriceItemService) {
+        playHouseSound(houseId(), HOUSE_SOUND_GENERAL_NOT_ENOUGH_GOLD);
+        engine->_statusBar->setEvent(LSTR_YOU_DONT_HAVE_ENOUGH_GOLD);
+        return;
+    }
+
+    if (std::optional<Pointi> gridPos = pParty->activeCharacter().inventory.findSpace(item)) {
+        item.SetIdentified();
+        InventoryEntry entry = pParty->activeCharacter().inventory.add(*gridPos, item);
+        if (stealResult != 0) {  // stolen
+            entry->SetStolen();
+            processStealingResult(stealResult, fine);
+        } else {
+            _transactionPerformed = true;
+            pParty->TakeGold(uPriceItemService);
+        }
+        item.Reset();
+        pParty->activeCharacter().playReaction(SPEECH_ITEM_BUY);
+        return;
+    } else {
+        pParty->activeCharacter().playReaction(SPEECH_NO_ROOM);
+        engine->_statusBar->setEvent(LSTR_PACK_IS_FULL);
+        return;
     }
 }
 

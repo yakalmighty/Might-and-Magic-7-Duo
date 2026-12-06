@@ -3,7 +3,10 @@
 #include <memory>
 #include <string>
 
-#include "Library/Geometry/Point.h"
+#include "Library/Geometry/Rect.h"
+
+enum class SpellId;
+void DrawSpellDescriptionPopup(SpellId spell, const Recti *focusedIcon = nullptr);
 
 void DrawPopupWindow(int uX, int uY, int uWidth, int uHeight);  // idb
 
@@ -44,3 +47,10 @@ extern bool holdingMouseRightButton;
 extern bool rightClickItemActionPerformed;
 extern bool identifyOrRepairReactionPlayed;
 extern bool monsterIdReactionPlayed;
+
+#ifdef __ANDROID__
+struct Item;
+void drawHandheldShopItemInfo(Item item, const Recti &bounds, int price);
+void drawHandheldInventoryItemInfo(Item item, const Recti &bounds);
+void drawHandheldItemFocus(const Recti &rect);
+#endif

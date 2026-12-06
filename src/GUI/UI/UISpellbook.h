@@ -15,6 +15,11 @@ class GUIWindow_Spellbook : public GUIWindow {
     virtual void Update() override;
 
     void openSpellbookPage(MagicSchool page);
+#ifdef __ANDROID__
+    static GUIWindow_Spellbook *handheldSpellbook();
+    void moveHandheldFocus(Pointi direction);
+    void activateHandheldFocus();
+#endif
 
  protected:
     void loadSpellbook();
@@ -23,6 +28,9 @@ class GUIWindow_Spellbook : public GUIWindow {
     void drawCurrentSchoolBackground();
     void onCloseSpellBook();
     void onCloseSpellBookPage();
+#ifdef __ANDROID__
+    GUIButton *_handheldFocus = nullptr;
+#endif
 
     std::shared_ptr<GraphicsImage> ui_spellbook_btn_quckspell;
     std::shared_ptr<GraphicsImage> ui_spellbook_btn_quckspell_click;

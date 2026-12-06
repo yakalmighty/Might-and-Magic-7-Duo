@@ -1,6 +1,13 @@
 #include "GUI/UI/UIMainMenu.h"
 
+#include <algorithm>
 #include <memory>
+
+#ifdef __ANDROID__
+#include <atomic>
+#include <jni.h>
+#include "GUI/UI/UIPopup.h"
+#endif
 #include <utility>
 
 #include "Engine/EngineGlobals.h"
@@ -15,6 +22,54 @@
 #include "GUI/GUIMessageQueue.h"
 
 #include "Io/Mouse.h"
+
+#ifdef __ANDROID__
+namespace {
+constexpr int mainMenuVisible = 1;
+constexpr int donationSelected = 2;
+constexpr int donationRequested = 4;
+std::atomic<int> mainMenuState = 0;
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_org_openenroth_game_OpenEnroth_readMainMenuState(JNIEnv *, jclass) {
+    return mainMenuState.fetch_and(~donationRequested);
+}
+
+GUIWindow_MainMenu *GUIWindow_MainMenu::handheldMainMenu() {
+    if (GetCurrentMenuID() != MENU_MAIN)
+        return nullptr;
+    for (auto *window : lWindowList) {
+        if (auto *menu = dynamic_cast<GUIWindow_MainMenu *>(window))
+            return menu;
+    }
+    return nullptr;
+}
+
+void GUIWindow_MainMenu::moveHandheldHighlight(Pointi direction) {
+    _usingHandheldNavigation = true;
+    if (direction.x != 0) {
+        _donationSelected = direction.x < 0;
+    } else {
+        if (!_donationSelected)
+            _handheldSelection = std::clamp(_handheldSelection + direction.y, 0, 3);
+        _donationSelected = false;
+    }
+    if (_donationSelected)
+        mainMenuState.fetch_or(donationSelected);
+    else
+        mainMenuState.fetch_and(~donationSelected);
+}
+
+void GUIWindow_MainMenu::selectHandheldOption() {
+    if (_donationSelected) {
+        mainMenuState.fetch_or(donationRequested);
+        return;
+    }
+    GUIButton *buttons[] = {pBtnNew, pBtnLoad, pBtnCredits, pBtnExit};
+    GUIButton *button = buttons[_handheldSelection];
+    engine->_messageQueue->addMessageCurrentFrame(button->msg, button->msg_param, 0);
+}
+#endif
 
 GUIWindow_MainMenu::GUIWindow_MainMenu() :
     GUIWindow(WINDOW_MAIN_MENU, {0, 0}, render->GetRenderDimensions()) {
@@ -33,9 +88,15 @@ GUIWindow_MainMenu::GUIWindow_MainMenu() :
                                UIMSG_ShowCredits, 2, INPUT_ACTION_SHOW_CREDITS, "", {ui_mainmenu_credits});
     pBtnExit = CreateButton("MainMenu_ExitGame", {495, 337}, ui_mainmenu_exit->size(), BUTTON_TYPE_NORMAL, 0,
                             UIMSG_ExitToWindows, 3, INPUT_ACTION_EXIT_GAME, "", {ui_mainmenu_exit});
+#ifdef __ANDROID__
+    mainMenuState.store(mainMenuVisible);
+#endif
 }
 
 GUIWindow_MainMenu::~GUIWindow_MainMenu() {
+#ifdef __ANDROID__
+    mainMenuState.store(0);
+#endif
     assets->evict(std::move(main_menu_background));
 }
 
@@ -43,6 +104,14 @@ void GUIWindow_MainMenu::Update() {
     render->DrawQuad2D(main_menu_background, {0, 0});
 
     Pointi pt = mouse->position();
+#ifdef __ANDROID__
+    if (_usingHandheldNavigation) {
+        if (_donationSelected)
+            return;
+        GUIButton *buttons[] = {pBtnNew, pBtnLoad, pBtnCredits, pBtnExit};
+        pt = buttons[_handheldSelection]->rect.center();
+    }
+#endif
 
     std::shared_ptr<GraphicsImage> pTexture;
     for (GUIButton *pButton : vButtons) {
@@ -68,6 +137,10 @@ void GUIWindow_MainMenu::Update() {
                     break;
             }
             render->DrawQuad2D(pTexture, {495, pY});
+#ifdef __ANDROID__
+            if (_usingHandheldNavigation)
+                drawHandheldItemFocus(pButton->rect);
+#endif
         }
     }
 }

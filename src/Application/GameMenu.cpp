@@ -370,7 +370,7 @@ void Menu::EventLoop() {
     }
 }
 
-void Menu::MenuLoop() {
+void Menu::MenuLoop(UIMessageType initialCommand) {
     gameTimer->setPaused(true);
     current_screen_type = SCREEN_MENU;
 
@@ -380,6 +380,11 @@ void Menu::MenuLoop() {
     gamma_preview_image = GraphicsImage::Create(render->MakeViewportScreenshot(155, 117));
 
     pParty->resetCharacterEmotions();
+
+    if (initialCommand != UIMSG_0) {
+        engine->_messageQueue->addMessageCurrentFrame(initialCommand, 0, 0);
+        EventLoop();
+    }
 
     while (uGameState == GAME_STATE_PLAYING &&
            (current_screen_type == SCREEN_MENU ||
@@ -391,12 +396,19 @@ void Menu::MenuLoop() {
         MessageLoopWithWait();
 
         GameUI_WritePointedObjectStatusString();
-        render->BeginScene2D();
-        engine->DrawGUI();
-        GUI_UpdateWindows();
-        engine->_statusBar->draw();
-        mouse->DrawCursor();
-        render->Present();
+#ifdef __ANDROID__
+        if (render->handheldHudEnabled()) {
+            engine->Draw();
+        } else
+#endif
+        {
+            render->BeginScene2D();
+            engine->DrawGUI();
+            GUI_UpdateWindows();
+            engine->_statusBar->draw();
+            mouse->DrawCursor();
+            render->Present();
+        }
 
         EventLoop();
     }

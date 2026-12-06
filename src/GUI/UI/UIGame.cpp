@@ -1233,7 +1233,7 @@ void GameUI_DrawPortraits() {
 }
 
 //----- (00441D38) --------------------------------------------------------
-void GameUI_DrawMinimap(const Recti &rect, int zoom) {
+void GameUI_DrawMinimap(const Recti &rect, int zoom, bool drawFrame) {
     // signed int pW;   // ebx@23
     int LineGreyDim;         // eax@23
     //double startx;      // st7@30
@@ -1286,15 +1286,15 @@ void GameUI_DrawMinimap(const Recti &rect, int zoom) {
             int starty16 = partyy16 - (rect.h << 16) / (2 * zoom) * imageWidth;
 
             // TODO(pskelton): could stretch texture rather than rescale
-            assert(rect.w == 137 && rect.h == 117);
+
 
             RgbaImage minimapImage = RgbaImage::solid(Color(), rect.size());
             int step16 = (1 << 16) * imageWidth / zoom;
             for (int dstY = 0, srcY16 = starty16; dstY < rect.h; ++dstY, srcY16 += step16) {
                 std::span<Color> dstLine = minimapImage[dstY];
-                std::span<const Color> srcLine = viewparams->location_minimap->rgba()[srcY16 >> 16];
+                std::span<const Color> srcLine = viewparams->location_minimap->rgba()[std::clamp(srcY16 >> 16, 0, imageWidth - 1)];
                 for (int dstX = 0, srcX16 = startx16; dstX < rect.w; ++dstX, srcX16 += step16)
-                    dstLine[dstX] = srcLine[srcX16 >> 16];
+                    dstLine[dstX] = srcLine[std::clamp(srcX16 >> 16, 0, imageWidth - 1)];
             }
 
             // draw image
@@ -1475,9 +1475,11 @@ void GameUI_DrawMinimap(const Recti &rect, int zoom) {
     render->DrawQuad2D(game_ui_minimap_dirs[arrow_idx], {center.x - 3, center.y - 3});
 
     render->SetUIClipRect(Recti(541, 0, 26, 480));
-    render->DrawQuad2D(game_ui_minimap_compass, {static_cast<int>(floorf((pParty->_viewYaw * 0.1171875) + 0.5f) + 285), 136});
+    if (drawFrame)
+        render->DrawQuad2D(game_ui_minimap_compass, {static_cast<int>(floorf((pParty->_viewYaw * 0.1171875) + 0.5f) + 285), 136});
     render->ResetUIClipRect();
-    render->DrawQuad2D(game_ui_minimap_frame, {468, 0});
+    if (drawFrame)
+        render->DrawQuad2D(game_ui_minimap_frame, {468, 0});
 }
 
 //----- (00441498) --------------------------------------------------------

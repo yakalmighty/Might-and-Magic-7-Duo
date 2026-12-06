@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <memory>
 #include <string>
 
@@ -8,6 +9,7 @@
 
 #include "Core/Time/Duration.h"
 
+#include "Library/Geometry/Point.h"
 #include "Library/Platform/Interface/PlatformEnums.h"
 
 class GUIWindow;
@@ -42,6 +44,11 @@ class KeyboardInputHandler {
     bool IsCastOnClickToggled() const;
 
     void GenerateInputActions();
+#ifdef __ANDROID__
+    bool setHandheldAxis(PlatformKey axis, float value);
+    void resetHandheldSticks();
+    Pointi pollHandheldMenuDirection();
+#endif
 
     inline PlatformKey LastPressedKey() const {
         return lastKeyPressed;
@@ -70,6 +77,16 @@ class KeyboardInputHandler {
     void GenerateActions(bool isPaused);
     void ProcessPausedAction(InputAction action);
     void ProcessGameplayAction(InputAction action);
+
+#ifdef __ANDROID__
+    void applyHandheldSticks();
+    Pointi _menuStickDirection{};
+    std::chrono::steady_clock::time_point _menuStickRepeat;
+    float _moveX = 0;
+    float _moveY = 0;
+    float _lookX = 0;
+    float _lookY = 0;
+#endif
 
     KeyboardController *controller = nullptr;
     std::shared_ptr<KeyboardActionMapping> actionMapping;

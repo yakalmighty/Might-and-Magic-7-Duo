@@ -722,7 +722,12 @@ void GUIWindow_House::houseNPCDialogue() {
 void GUIWindow_House::drawNpcHouseNameAndTitle(NPCData *npcData) {
     Recti window = this->frameRect;
     window.w -= 10;
-    DrawTitleText(assets->pFontCreate.get(), SIDE_TEXT_BOX_POS_X, SIDE_TEXT_BOX_POS_Y, colorTable.EasternBlue, NameAndTitle(npcData), 3, window);
+    std::string name = NameAndTitle(npcData);
+#ifdef __ANDROID__
+    if (render->handheldHudEnabled() && handheldResidentDialogue())
+        setHandheldDialogueTitle(name);
+#endif
+    DrawTitleText(assets->pFontCreate.get(), SIDE_TEXT_BOX_POS_X, SIDE_TEXT_BOX_POS_Y, colorTable.EasternBlue, name, 3, window);
 }
 
 void GUIWindow_House::drawNpcHouseGreetingMessage(NPCData *npcData) {
@@ -844,6 +849,12 @@ void GUIWindow_House::drawOptions(std::vector<std::string> &optionsText, Color s
             } else {
                 offset = button->rect.y + textHeight - 1 + 6;
             }
+#ifdef __ANDROID__
+            if (render->handheldHudEnabled() && handheldResidentDialogue()) {
+                button->rect = Recti();
+                continue;
+            }
+#endif
             DrawTitleText(assets->pFontArrus.get(), 0, button->rect.y, textColor, optionsText[i], 3, window);
         } else if (button) {
             button->rect.y = 0;

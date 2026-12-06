@@ -79,6 +79,7 @@ class Renderer {
                                 float dstX, float dstY, float a7, float a8,
                                 Ptr<GraphicsImage> texture) = 0;
 
+    uint64_t textureGeneration() const { return _textureGeneration; }
     virtual TextureRenderId CreateTexture(RgbaImageView image) = 0;
     virtual void DeleteTexture(TextureRenderId id) = 0;
 
@@ -158,6 +159,14 @@ class Renderer {
     virtual bool ReloadShaders() = 0;
     virtual void DoRenderBillboards_D3D() = 0;
 
+#ifdef __ANDROID__
+    virtual bool handheldHudEnabled() const { return false; }
+    virtual bool handheldHudNeedsFrame() const { return false; }
+    virtual void presentHandheldWorld(const Recti &, bool house = false) {}
+    virtual void publishHandheldHud(int, int, const std::array<int, 2> &, bool) {}
+    virtual void publishHandheldMenu() {}
+#endif
+
     virtual void flushAndScale() = 0;
     virtual void swapBuffers() = 0;
     virtual void beginOverlays() = 0;
@@ -181,6 +190,7 @@ class Renderer {
     const std::unique_ptr<GraphicsImage> &solidFillTexture();
 
  protected:
+    uint64_t _textureGeneration = 0;
     void releaseSolidFillTexture();
 
     DecalBuilder *decal_builder = nullptr;

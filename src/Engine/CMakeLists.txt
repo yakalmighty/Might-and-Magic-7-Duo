@@ -8,6 +8,7 @@ set(ENGINE_SOURCES
         EngineGlobals.cpp
         EngineIocContainer.cpp
         GpuHints.cpp
+        HandheldGuide.cpp
         Interaction.cpp
         Localization.cpp
         MapEnums.cpp
@@ -34,6 +35,7 @@ set(ENGINE_HEADERS
         EngineEnums.h
         EngineGlobals.h
         EngineIocContainer.h
+        HandheldGuide.h
         HitMap.h
         Interaction.h
         Localization.h

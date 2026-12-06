@@ -27,12 +27,17 @@ class RandomEngine;
 struct ActionQueue {
     inline ActionQueue() : uNumActions(0) {}
 
-    void Add(PartyAction action);
+    struct Entry {
+        PartyAction action = PARTY_INVALID;
+        float strength = 1.0f;
+    };
+
+    void Add(PartyAction action, float strength = 1.0f);
     void Reset();
-    PartyAction Next();
+    Entry Next();
 
     unsigned int uNumActions = 0;
-    PartyAction pActions[30]{};
+    Entry pActions[30]{};
 };
 
 struct PartyTimeStruct {

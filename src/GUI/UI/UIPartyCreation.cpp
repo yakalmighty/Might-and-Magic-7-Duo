@@ -3,6 +3,14 @@
 #include <string>
 #include <utility>
 
+#ifdef __ANDROID__
+#include <algorithm>
+#include <mutex>
+#include <vector>
+#include <jni.h>
+#include "Utility/String/Encoding.h"
+#endif
+
 #include "Engine/AssetsManager.h"
 #include "Engine/Engine.h"
 #include "Engine/EngineGlobals.h"
@@ -68,6 +76,263 @@ static const int ARROW_SPIN_PERIOD_MS = 475;
 
 bool PartyCreationUI_LoopInternal();
 
+static void selectPartyCreationHero(int hero) {
+    auto *menu = pGUIWindow_CurrentMenu.get();
+    int first = menu->pStartingPosActiveItem;
+    menu->pCurrentPosActiveItem = (menu->pCurrentPosActiveItem - first) % 7 + first + 7 * hero;
+    uPlayerCreationUI_SelectedCharacter = hero;
+    pAudioPlayer->playUISound(SOUND_SelectingANewCharacter);
+}
+
+static constexpr int availableSkillCount = 9;
+
+static Skill availablePartyCreationSkill(Character &hero, int index) {
+    return hero.GetSkillIdxByOrder(index + 4);
+}
+
+static void selectPartyCreationSkill(Character &hero, Skill skill, bool toggle) {
+    if (skill != SKILL_INVALID) {
+        if (toggle && hero.pActiveSkills[skill])
+            hero.pActiveSkills[skill] = CombinedSkillValue::none();
+        else if (hero.GetSkillIdxByOrder(3) == SKILL_INVALID)
+            hero.pActiveSkills[skill] = CombinedSkillValue::novice();
+    }
+    pAudioPlayer->playUISound(SOUND_ClickSkill);
+}
+
+#ifdef __ANDROID__
+namespace {
+constexpr std::array firstFaceByRace = {0, 8, 12, 16};
+constexpr std::array raceLabels = {LSTR_RACE_HUMAN, LSTR_RACE_ELF, LSTR_RACE_DWARF, LSTR_RACE_GOBLIN};
+constexpr int baseClassCount = 9;
+
+enum class PartyEdit { SelectHero, Race, Class, Name, Skill, Gender };
+
+struct PartyCreationState {
+    int hero = -1;
+    int face = -1;
+    int race = 0;
+    int characterClass = 0;
+    std::string name;
+    bool female = false;
+    std::array<Skill, availableSkillCount> skills{};
+    unsigned chosenSkills = 0;
+
+    bool operator==(const PartyCreationState &) const = default;
+};
+
+struct PartyCreationEdit {
+    PartyEdit action;
+    int hero;
+    int option;
+    std::string name;
+};
+
+std::mutex partyCreationMutex;
+PartyCreationState partyCreation;
+int partyCreationSession = 0;
+int partyCreationVersion = 0;
+std::array<std::string, raceLabels.size() + baseClassCount> partyCreationLabels;
+std::vector<jint> partyCreationPortrait;
+std::vector<PartyCreationEdit> partyCreationEdits;
+
+int nextPartyCreationVersion(int version) {
+    return version == INT32_MAX ? 1 : version + 1;
+}
+
+void publishPartyCreation(int hero) {
+    std::lock_guard lock(partyCreationMutex);
+    PartyCreationState next;
+    if (hero >= 0) {
+        Character &character = pParty->pCharacters[hero];
+        int face = character.uCurrentFace;
+        int race = std::ranges::upper_bound(firstFaceByRace, face) - firstFaceByRace.begin() - 1;
+        next = {hero, face, race, std::to_underlying(character.classType) / 4, character.name, character.uSex == SEX_FEMALE};
+        for (int index = 0; index < availableSkillCount; ++index) {
+            Skill skill = availablePartyCreationSkill(character, index);
+            next.skills[index] = skill;
+            if (skill != SKILL_INVALID && character.pActiveSkills[skill])
+                next.chosenSkills |= 1u << index;
+        }
+    }
+    if (next == partyCreation)
+        return;
+    if (hero >= 0 && partyCreation.hero < 0) {
+        partyCreationSession = nextPartyCreationVersion(partyCreationSession);
+        for (int i = 0; i < std::ssize(raceLabels); ++i)
+            partyCreationLabels[i] = localization->str(raceLabels[i]);
+        for (int i = 0; i < baseClassCount; ++i)
+            partyCreationLabels[raceLabels.size() + i] = localization->expand(localization->className(static_cast<Class>(4 * i)));
+    }
+    if (hero < 0) {
+        partyCreationEdits.clear();
+        partyCreationPortrait.clear();
+    } else if (next.face != partyCreation.face) {
+        const RgbaImage &image = ui_partycreation_portraits[next.face]->rgba();
+        partyCreationPortrait.resize(image.pixels().size() + 2);
+        partyCreationPortrait[0] = image.width();
+        partyCreationPortrait[1] = image.height();
+        std::ranges::transform(image.pixels(), partyCreationPortrait.begin() + 2, [](Color pixel) {
+            return static_cast<jint>((uint32_t(pixel.a) << 24) | (uint32_t(pixel.r) << 16)
+                | (uint32_t(pixel.g) << 8) | pixel.b);
+        });
+    }
+    partyCreation = std::move(next);
+    partyCreationVersion = nextPartyCreationVersion(partyCreationVersion);
+}
+
+void applyPartyCreationEdits() {
+    std::vector<PartyCreationEdit> edits;
+    {
+        std::lock_guard lock(partyCreationMutex);
+        edits.swap(partyCreationEdits);
+    }
+    for (const auto &edit : edits) {
+        Character &character = pParty->pCharacters[edit.hero];
+        switch (edit.action) {
+        case PartyEdit::SelectHero:
+            selectPartyCreationHero(edit.hero);
+            break;
+        case PartyEdit::Race: {
+            auto range = std::ranges::upper_bound(firstFaceByRace, character.uCurrentFace);
+            if (range - firstFaceByRace.begin() - 1 == edit.option)
+                break;
+            // Race is derived from the face in MM7. Choose a face and voice of the same sex.
+            int face = firstFaceByRace[edit.option];
+            if (character.uSex == SEX_FEMALE)
+                face += edit.option == 0 ? 4 : 2;
+            character.uCurrentFace = face;
+            character.uVoiceID = face;
+            character.SetSexByVoice();
+            character.SetInitialStats();
+            pAudioPlayer->playUISound(SOUND_SelectingANewCharacter);
+            break;
+        }
+        case PartyEdit::Gender: {
+            bool female = edit.option == 1;
+            if ((character.uSex == SEX_FEMALE) != female) {
+                int face = character.uCurrentFace;
+                int race = std::ranges::upper_bound(firstFaceByRace, face) - firstFaceByRace.begin() - 1;
+                int half = race == 0 ? 4 : 2;
+                character.uCurrentFace = firstFaceByRace[race] + (face - firstFaceByRace[race]) % half + (female ? half : 0);
+                character.uVoiceID = character.uCurrentFace;
+                character.SetSexByVoice();
+                pAudioPlayer->playUISound(SOUND_SelectingANewCharacter);
+            }
+            break;
+        }
+        case PartyEdit::Class: {
+            Class choice = static_cast<Class>(edit.option * 4);
+            if (character.classType != choice) {
+                character.ChangeClass(choice);
+                pAudioPlayer->playUISound(SOUND_SelectingANewCharacter);
+            }
+            break;
+        }
+        case PartyEdit::Name:
+            // Cancel any simultaneous top-screen text edit so it cannot overwrite this name.
+            if (pGUIWindow_CurrentMenu->keyboard_input_status != WINDOW_INPUT_NONE) {
+                keyboardInputHandler->EndTextInput(pGUIWindow_CurrentMenu.get());
+                pGUIWindow_CurrentMenu->keyboard_input_status = WINDOW_INPUT_NONE;
+            }
+            character.name = edit.name;
+            pAudioPlayer->playUISound(SOUND_ClickSkill);
+            break;
+        case PartyEdit::Skill:
+            for (int index = 0; index < availableSkillCount; ++index) {
+                Skill skill = availablePartyCreationSkill(character, index);
+                if (skill != SKILL_INVALID && std::to_underlying(skill) == edit.option) {
+                    selectPartyCreationSkill(character, skill, true);
+                    break;
+                }
+            }
+            break;
+        }
+    }
+}
+} // namespace
+
+extern "C" JNIEXPORT jobjectArray JNICALL Java_org_openenroth_game_OpenEnroth_readPartyCreation(
+        JNIEnv *env, jclass, jint previous) {
+    std::lock_guard lock(partyCreationMutex);
+    if (partyCreationVersion == previous)
+        return nullptr;
+    constexpr int fields = 7;
+    constexpr int skillMaskField = fields + partyCreationLabels.size();
+    constexpr int fieldsWithSkills = skillMaskField + 1 + 2 * availableSkillCount;
+    jobjectArray result = env->NewObjectArray(partyCreation.hero < 0 ? 1 : fieldsWithSkills + 1,
+            env->FindClass("java/lang/String"), nullptr);
+    if (!result)
+        return nullptr;
+    auto set = [&](int index, std::string_view text) {
+        std::u16string utf16 = txt::utf8ToUtf16(text);
+        jstring value = env->NewString(reinterpret_cast<const jchar *>(utf16.data()), utf16.size());
+        if (value) {
+            env->SetObjectArrayElement(result, index, value);
+            env->DeleteLocalRef(value);
+        }
+    };
+    set(0, std::to_string(partyCreationVersion));
+    if (partyCreation.hero >= 0) {
+        set(1, std::to_string(partyCreationSession));
+        set(2, std::to_string(partyCreation.hero));
+        set(3, std::to_string(partyCreation.face));
+        set(4, std::to_string(partyCreation.race));
+        set(5, std::to_string(partyCreation.characterClass));
+        set(6, partyCreation.name);
+        for (int i = 0; i < std::ssize(partyCreationLabels); ++i)
+            set(fields + i, partyCreationLabels[i]);
+        set(fieldsWithSkills, partyCreation.female ? "Female" : "Male");
+        set(skillMaskField, std::to_string(partyCreation.chosenSkills));
+        for (int i = 0; i < availableSkillCount; ++i) {
+            Skill skill = partyCreation.skills[i];
+            int field = skillMaskField + 1 + 2 * i;
+            set(field, std::to_string(std::to_underlying(skill)));
+            set(field + 1, skill != SKILL_INVALID ? localization->skillName(skill) : "");
+        }
+    }
+    return result;
+}
+
+extern "C" JNIEXPORT jintArray JNICALL Java_org_openenroth_game_OpenEnroth_readPartyCreationPortrait(
+        JNIEnv *env, jclass, jint session, jint face) {
+    std::lock_guard lock(partyCreationMutex);
+    if (partyCreation.hero < 0 || session != partyCreationSession || face != partyCreation.face || partyCreationPortrait.empty())
+        return nullptr;
+    jintArray result = env->NewIntArray(partyCreationPortrait.size());
+    if (result)
+        env->SetIntArrayRegion(result, 0, partyCreationPortrait.size(), partyCreationPortrait.data());
+    return result;
+}
+
+extern "C" JNIEXPORT void JNICALL Java_org_openenroth_game_OpenEnroth_editPartyCreation(
+        JNIEnv *env, jclass, jint session, jint hero, jint rawAction, jint option, jstring name) {
+    if (hero < 0 || hero >= 4 || rawAction < 0 || rawAction > std::to_underlying(PartyEdit::Gender))
+        return;
+    PartyEdit action = static_cast<PartyEdit>(rawAction);
+    if ((action == PartyEdit::Race && (option < 0 || option >= std::ssize(firstFaceByRace)))
+        || (action == PartyEdit::Gender && (option < 0 || option > 1))
+        || (action == PartyEdit::Class && (option < 0 || option >= baseClassCount)))
+        return;
+    std::string newName;
+    if (action == PartyEdit::Name) {
+        if (!name)
+            return;
+        const char *chars = env->GetStringUTFChars(name, nullptr);
+        if (!chars)
+            return;
+        newName = chars;
+        env->ReleaseStringUTFChars(name, chars);
+        if (newName.empty() || newName.size() > 15 || newName.find_first_not_of(' ') == std::string::npos
+            || !std::ranges::all_of(newName, [](unsigned char c) { return c >= 32 && c < 127; }))
+            return;
+    }
+    std::lock_guard lock(partyCreationMutex);
+    if (partyCreation.hero >= 0 && session == partyCreationSession)
+        partyCreationEdits.push_back({action, hero, option, std::move(newName)});
+}
+#endif
+
 bool PlayerCreation_Choose4Skills() {
     for (const auto& character : pParty->pCharacters) {
         int skills_count = 0;
@@ -90,16 +355,8 @@ void CreateParty_EventLoop() {
 
         switch (msg) {
         case UIMSG_PlayerCreation_SelectAttribute:
-        {
-            pGUIWindow_CurrentMenu->pCurrentPosActiveItem =
-                (pGUIWindow_CurrentMenu->pCurrentPosActiveItem -
-                    pGUIWindow_CurrentMenu->pStartingPosActiveItem) %
-                7 +
-                pGUIWindow_CurrentMenu->pStartingPosActiveItem + 7 * param;
-            uPlayerCreationUI_SelectedCharacter = param;
-            pAudioPlayer->playUISound(SOUND_SelectingANewCharacter);
+            selectPartyCreationHero(param);
             break;
-        }
         case UIMSG_PlayerCreation_VoicePrev:
         {
             Sex sex = pParty->pCharacters[param].GetSexByVoice();
@@ -190,12 +447,11 @@ void CreateParty_EventLoop() {
                 static_cast<Attribute>((pGUIWindow_CurrentMenu->pCurrentPosActiveItem - pGUIWindow_CurrentMenu->pStartingPosActiveItem) % 7));
             pAudioPlayer->playUISound(SOUND_ClickPlus);
             break;
-        case UIMSG_PlayerCreationSelectActiveSkill:
-            if (pPlayer[uPlayerCreationUI_SelectedCharacter].GetSkillIdxByOrder(3) == SKILL_INVALID)
-                pParty->pCharacters[uPlayerCreationUI_SelectedCharacter].pActiveSkills[pPlayer[uPlayerCreationUI_SelectedCharacter]
-                    .GetSkillIdxByOrder(param + 4)] = CombinedSkillValue::novice();
-            pAudioPlayer->playUISound(SOUND_ClickSkill);
+        case UIMSG_PlayerCreationSelectActiveSkill: {
+            Character &hero = pPlayer[uPlayerCreationUI_SelectedCharacter];
+            selectPartyCreationSkill(hero, availablePartyCreationSkill(hero, param), false);
             break;
+        }
         case UIMSG_PlayerCreationSelectClass:
             pPlayer[uPlayerCreationUI_SelectedCharacter].ChangeClass((Class)param);
             pAudioPlayer->playUISound(SOUND_SelectingANewCharacter);
@@ -303,6 +559,9 @@ void GUIWindow_PartyCreation::Update() {
     render->DrawQuad2D(ui_partycreation_top, {0, 0});
 
     uPlayerCreationUI_SelectedCharacter = (pGUIWindow_CurrentMenu->pCurrentPosActiveItem - pGUIWindow_CurrentMenu->pStartingPosActiveItem) / 7;
+#ifdef __ANDROID__
+    publishPartyCreation(uPlayerCreationUI_SelectedCharacter);
+#endif
     switch (uPlayerCreationUI_SelectedCharacter) {
         case 0:
             pX = 12;
@@ -516,8 +775,8 @@ void GUIWindow_PartyCreation::Update() {
     pTextCenter = assets->pFontCreate->AlignText_Center(
         236, localization->str(LSTR_AVAILABLE_SKILLS));
     DrawText(assets->pFontCreate.get(), {pTextCenter + 37, 395}, colorTable.Tacha, localization->str(LSTR_AVAILABLE_SKILLS), pGUIWindow_CurrentMenu->frameRect);
-    for (int i = 0; i < 9; ++i) {
-        pSkillId = pParty->pCharacters[uPlayerCreationUI_SelectedCharacter].GetSkillIdxByOrder(i + 4);
+    for (int i = 0; i < availableSkillCount; ++i) {
+        pSkillId = availablePartyCreationSkill(pParty->pCharacters[uPlayerCreationUI_SelectedCharacter], i);
         pText = localization->skillName(pSkillId);
         // trim skills that are too long
         if (pText.size() > 13)
@@ -698,6 +957,9 @@ GUIWindow_PartyCreation::GUIWindow_PartyCreation() :
 }
 
 GUIWindow_PartyCreation::~GUIWindow_PartyCreation() {
+#ifdef __ANDROID__
+    publishPartyCreation(-1);
+#endif
     assets->evict(std::move(main_menu_background));
 }
 
@@ -718,6 +980,10 @@ bool PartyCreationUI_LoopInternal() {
         // PlayerCreationUI_Draw();
         // MainMenu_EventLoop();
         CreateParty_EventLoop();
+#ifdef __ANDROID__
+        if (uGameState != GAME_FINISHED && uGameState != GAME_STATE_STARTING_NEW_GAME)
+            applyPartyCreationEdits();
+#endif
         render->BeginScene2D();
         GUI_UpdateWindows();
         render->Present();

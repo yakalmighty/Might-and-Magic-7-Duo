@@ -94,12 +94,25 @@ class OpenGLRenderer : public BaseRenderer {
     virtual bool ReloadShaders() override;
 
     virtual void flushAndScale() override;
+#ifdef __ANDROID__
+    bool handheldHudEnabled() const override;
+    Pointi MapToRender(Pointi position) override;
+    Pointi MapToPresent(Pointi position) override;
+    bool handheldHudNeedsFrame() const override;
+    void presentHandheldWorld(const Recti &world, bool house) override;
+    void publishHandheldHud(int hero, int phase, const std::array<int, 2> &companions, bool refreshMap) override;
+    void publishHandheldMenu() override;
+#endif
     virtual void swapBuffers() override;
 
     virtual void beginOverlays() override;
     virtual void endOverlays() override;
 
  protected:
+#ifdef __ANDROID__
+    bool _handheldHousePresented = false;
+    void restoreContextIfLost();
+#endif
     virtual void DoRenderBillboards_D3D() override;
     void SetBillboardBlendOptions(RenderBillboardD3D::OpacityType a1);
 
