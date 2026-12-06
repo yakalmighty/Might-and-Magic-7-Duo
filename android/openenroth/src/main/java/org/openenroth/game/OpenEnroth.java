@@ -156,6 +156,17 @@ public class OpenEnroth extends SDLActivity implements DisplayManager.DisplayLis
     };
 
     @Override
+    protected String[] getArguments() {
+        if (gameDataFolder == null) {
+            File directory = GameDataFolder.findDefaultData(this);
+            if (directory != null) {
+                return new String[]{"--data-path", directory.getAbsolutePath()};
+            }
+        }
+        return super.getArguments();
+    }
+
+    @Override
     protected void onCreate(Bundle state) {
         Uri selectedFolder = GameDataFolder.selection(this);
         if (selectedFolder != null) {

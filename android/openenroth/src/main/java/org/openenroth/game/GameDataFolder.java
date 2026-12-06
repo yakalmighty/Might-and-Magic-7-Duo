@@ -49,7 +49,16 @@ final class GameDataFolder {
     }
 
     static boolean hasDefaultData(Context context) {
-        return hasRequiredFiles(context.getExternalFilesDir(null)) || hasRequiredFiles(context.getFilesDir());
+        return findDefaultData(context) != null;
+    }
+
+    static File findDefaultData(Context context) {
+        // Android returns internal shared storage first, followed by mounted removable volumes.
+        for (File directory : context.getExternalFilesDirs(null)) {
+            if (hasRequiredFiles(directory)) return directory;
+        }
+        File internal = context.getFilesDir();
+        return hasRequiredFiles(internal) ? internal : null;
     }
 
     private static boolean hasRequiredFiles(File folder) {

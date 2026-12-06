@@ -1,6 +1,6 @@
 # Might and Magic 7D
 
-[**Download v0.2.2 for Android ARM64**](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/tag/v0.2.2) · [Setup and troubleshooting](HANDHELD.md) · [Credits and licenses](CREDITS.md)
+[**Download v0.2.3 for Android ARM64**](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/tag/v0.2.3) · [Setup and troubleshooting](HANDHELD.md) · [Credits and licenses](CREDITS.md)
 
 Might and Magic 7D is an unofficial [OpenEnroth](https://github.com/OpenEnroth/OpenEnroth) fork for playing *Might and Magic VII: For Blood and Honor* on dual-screen Android handhelds. This beta was tested on the **Retroid Pocket Duo**. The **AYN Thor** is a target device. Compatibility depends on the firmware exposing the lower panel as an Android secondary display.
 
@@ -18,7 +18,7 @@ This download contains the open-source port. Bring the game data from your own i
 
 ## Install on Android
 
-1. Download and install the [ARM64 APK](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/download/v0.2.2/Might-and-Magic-7D-0.2.2-arm64.apk). Open the app to see the setup instructions if it cannot find your game files.
+1. Download and install the [ARM64 APK](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/download/v0.2.3/Might-and-Magic-7D-0.2.3-arm64.apk). Open the app to see the setup instructions if it cannot find your game files.
 2. Connect your handheld to your PC and choose **File transfer**. Copy **Anims**, **DATA**, **Music**, and **SOUNDS** from your installed PC copy into one folder on the handheld or SD card, such as `Games/MM7`.
 3. Tap **Locate game folder**, select the parent folder that contains those four folders, and grant access. The game remembers the location and reads the files in place.
 4. Enable the lower display and select **Play**.

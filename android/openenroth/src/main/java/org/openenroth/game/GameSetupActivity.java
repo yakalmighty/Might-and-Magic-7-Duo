@@ -68,7 +68,7 @@ public final class GameSetupActivity extends Activity {
         addText(content, "2. Connect the unlocked handheld with a USB data cable and select File transfer. "
                 + "Copy the four folders together, with their contents. USB debugging is optional.", 17, false);
         addText(content, "3. For automatic detection, put the four folders directly in:\n"
-                + "Internal shared storage/Android/data/org.openenroth.handheld/files/\n\n"
+                + "Internal storage or SD card → Android/data/org.openenroth.handheld/files/\n\n"
                 + "For example, Magic7.vid should be inside files/Anims/ and BITMAPS.LOD inside files/DATA/. "
                 + "Then tap Check copied files and Play.", 17, false);
         addText(content, "Use an SD card or another folder instead", 22, true);
@@ -105,9 +105,10 @@ public final class GameSetupActivity extends Activity {
             validateFolder(selected, false, autoLaunch);
             return;
         }
-        boolean ready = GameDataFolder.hasDefaultData(this);
-        status.setText(ready ? "Game files found." : "Game files are missing. Copy them using the steps below.");
-        play.setEnabled(fromGame || ready);
+        java.io.File directory = GameDataFolder.findDefaultData(this);
+        status.setText(directory != null ? "Game files found in:\n" + directory.getAbsolutePath()
+                : "Game files were not found in the default folders. Follow the steps below or tap Locate game folder.");
+        play.setEnabled(fromGame || directory != null);
     }
 
     @Override

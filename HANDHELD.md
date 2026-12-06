@@ -8,7 +8,7 @@
 
 ## Install the APK and copy your files
 
-1. Download and install the [ARM64 APK](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/download/v0.2.2/Might-and-Magic-7D-0.2.2-arm64.apk) on the handheld. Allow the browser or file manager to install the APK if Android asks.
+1. Download and install the [ARM64 APK](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/download/v0.2.3/Might-and-Magic-7D-0.2.3-arm64.apk) on the handheld. Allow the browser or file manager to install the APK if Android asks.
 2. Open **Might and Magic 7D**. If game files are missing, the app opens setup instead of starting the game.
 3. Connect the unlocked handheld to your PC and choose **File transfer** in the Android USB notification. On your PC, open the installed *Might and Magic VII* directory and copy the four folders below, including their files, into one folder such as `Games/MM7` on either internal storage or an SD card.
 
@@ -23,19 +23,19 @@
 4. Tap **Locate game folder**, browse to the parent folder (`MM7` in this example), tap **Use this folder**, and allow access. If Play remains disabled, check that you selected the parent that contains all four folders and that the transfer finished. The game reads the original files in place.
 5. Enable the lower screen and tap **Play**. To choose a different location later, open **Controls → Game data setup**, then relaunch after choosing the new folder.
 
-For automatic detection, you can instead copy the four folders directly into `Internal shared storage/Android/data/org.openenroth.handheld/files/`, then tap **Check copied files**. If Android blocks that location, use the folder picker with a regular folder such as `Games/MM7`. For an existing install with working game data, install the APK over it and keep the data already on the device.
+For automatic detection, you can instead copy the four folders directly into `Android/data/org.openenroth.handheld/files/` on internal storage or the SD card, then tap **Check copied files**. If Android blocks that location, use the folder picker with a regular folder such as `Games/MM7`. For an existing install with working game data, install the APK over it and keep the data already on the device.
 
 ## Optional Windows installer (USB debugging)
 
 This method needs PowerShell and [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) with `adb` on PATH.
 
 1. Install the GOG game. Locate the installed folder containing `Anims`, `DATA`, `Music`, and `SOUNDS`. Point the installer at this folder.
-2. Download the `Might-and-Magic-7D-0.2.2-arm64.apk` and the source ZIP from the [release page](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/tag/v0.2.2). Extract the source ZIP to get the installer script.
+2. Download the `Might-and-Magic-7D-0.2.3-arm64.apk` and the source ZIP from the [release page](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/tag/v0.2.3). Extract the source ZIP to get the installer script.
 3. Enable Developer options and **USB debugging** on the handheld. Connect it, unlock it, then accept **Allow USB debugging**. USB **File transfer** can remain the selected mode. Run `adb devices` and check that the handheld is listed as `device`.
 4. Open PowerShell in the extracted source folder and run this command with your own paths.
 
    ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\android\install-handheld.ps1" -GamePath "C:\GOG Games\Might and Magic 7" -Apk "C:\Downloads\Might-and-Magic-7D-0.2.2-arm64.apk"
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\android\install-handheld.ps1" -GamePath "C:\GOG Games\Might and Magic 7" -Apk "C:\Downloads\Might-and-Magic-7D-0.2.3-arm64.apk"
    ```
 
    The execution-policy flag applies to that PowerShell invocation. Use `-DeviceSerial` if more than one Android device is attached, or `-CheckOnly` to validate a GOG folder before installing. The script installs the APK, normalizes resource filenames to lowercase, copies the files into private app storage, verifies their sizes, and launches the game.
@@ -101,7 +101,7 @@ Install a newer beta over the existing app when the signature matches. Keep a sa
 Install Git, JDK 17, Android SDK Platform-Tools and the Android SDK Command-line Tools. Set `JAVA_HOME` and `ANDROID_HOME`. Use the version tag and pinned submodules. The source archive from Releases does not contain submodule contents, so use Git for native builds.
 
 ```sh
-git clone --branch v0.2.2 --recurse-submodules https://github.com/yakalmighty/Might-and-Magic-7-Duo.git
+git clone --branch v0.2.3 --recurse-submodules https://github.com/yakalmighty/Might-and-Magic-7-Duo.git
 cd Might-and-Magic-7-Duo
 sdkmanager "platforms;android-31" "build-tools;30.0.3" "ndk;28.1.13356709" "cmake;3.31.6" "platform-tools"
 bash android/build-handheld.sh
