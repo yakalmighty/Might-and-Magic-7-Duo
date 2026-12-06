@@ -259,8 +259,10 @@ void publishHandheldChoices(bool hasTopics, bool branchless, bool travel = false
             choices.push_back({localization->format(LSTR_LEAVE_S, pMapTable->pInfos[engine->_currentLoadedMapId].name),
                                UIMSG_OnTravelByFoot, 0});
         choices.push_back({localization->str(LSTR_STAY_IN_THIS_AREA), UIMSG_CancelTravelByFoot, 0});
-    } else if (!choices.empty() || branchless)
+    } else if (!choices.empty() || branchless || (hasTopics && (current_screen_type == SCREEN_NPC_DIALOGUE
+                                                               || !frameDialogueText.empty()))) {
         choices.push_back({branchless ? "Continue" : "Exit", UIMSG_Escape, 0});
+    }
 
     std::lock_guard lock(handheldChoicesMutex);
     if (choices != handheldChoices || frameDialogueTitle != handheldDialogueTitle || frameDialogueText != handheldDialogueText) {

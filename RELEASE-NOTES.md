@@ -1,18 +1,14 @@
-# Might and Magic 7D 0.2.0
+# Might and Magic 7D 0.2.1
 
-ARM64 Android release of the dual-screen OpenEnroth port, tested on the Retroid Pocket Duo. Install the APK using your own copy of Might and Magic VII. Original game data is required separately.
+ARM64 Android patch for the dual-screen OpenEnroth port.
 
-## What's new
+- Tutorial conversations that have text but no selectable topics now open on the bottom screen. This restores Margaret the Docent's dialogue and keeps an Exit option available.
+- The installation guide now starts with the APK and ordinary PC-to-handheld file transfer. The Windows USB-debugging installer remains an alternative.
 
-- **Android branding** — The app installs as **Might and Magic 7D**, with new standard, round, and adaptive dragon artwork.
-- **Party creation** — Choose each hero's gender and preview the matching portrait.
-- **Guides** — Read online walkthroughs in the lower-screen browser or open the bundled 11-page offline PDF.
-- **Controller and keyboard** — Press Start to open the game menu. Open a full on-screen keyboard from Controls.
-- **Dialogue and travel** — Choose house dialogue options with the D-pad and A. World-edge travel now shows the destination, travel time, and choices on the lower screen while the upper screen keeps the world view.
-- **Combat and map** — Compact action buttons sit below a scrollable damage and loot history. The live map displays the party's current gold.
+## Install on Android
 
-## Install or update
+Download and install **Might-and-Magic-7D-0.2.1-arm64.apk**, then launch it once and close it. Connect the handheld to your PC, choose **File transfer**, and copy **Anims**, **DATA**, **Music**, and **SOUNDS** from your own installed copy of Might and Magic VII to `Internal shared storage/Android/data/org.openenroth.handheld/files/`. Enable the lower display and reopen the game.
 
-Download **Might-and-Magic-7D-0.2.0-arm64.apk**. If you already have the beta, back up your saves, then install the new APK over it. For a fresh setup, extract the accompanying source bundle and follow **HANDHELD.md** for the Windows USB installer, original game data, and save import.
+Already playing 0.2.0? Install this APK over it. Your existing game data and saves stay on the device.
 
-The source bundle includes the port's source, pinned submodule contents, and setup documentation.
+See the [setup guide](https://github.com/yakalmighty/Might-and-Magic-7-Duo/blob/v0.2.1/HANDHELD.md) for the manual folder layout and optional Windows installer.

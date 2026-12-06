@@ -1,6 +1,6 @@
 # Might and Magic 7D
 
-[**Download v0.2.0 for Android ARM64**](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/tag/v0.2.0) · [Setup and troubleshooting](HANDHELD.md) · [Credits and licenses](CREDITS.md)
+[**Download v0.2.1 for Android ARM64**](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/tag/v0.2.1) · [Setup and troubleshooting](HANDHELD.md) · [Credits and licenses](CREDITS.md)
 
 Might and Magic 7D is an unofficial [OpenEnroth](https://github.com/OpenEnroth/OpenEnroth) fork for playing *Might and Magic VII: For Blood and Honor* on dual-screen Android handhelds. This beta was tested on the **Retroid Pocket Duo**. The **AYN Thor** is a target device. Compatibility depends on the firmware exposing the lower panel as an Android secondary display.
 
@@ -16,17 +16,14 @@ This download contains the open-source port. Bring the game data from your own i
 - **In-game quest guide.** Get an offline next-step suggestion from your location, quest flags, and inventory. Read active quests, browse online walkthroughs, or open the bundled offline PDF on the lower display.
 - **Quick save and quick load.** Bring over existing PC saves without replacing your handheld autosave or quicksaves by following the import steps.
 
-## Quick start
+## Install on Android
 
-1. Install your GOG copy on your PC and download the APK and release source bundle from the [0.2.0 release](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/tag/v0.2.0).
-2. Extract the source archive. Install [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools), enable USB debugging on your handheld, and authorize your PC.
-3. Run the Windows installer from the extracted folder. Substitute the two paths on your PC.
+1. Download the [ARM64 APK](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/download/v0.2.1/Might-and-Magic-7D-0.2.1-arm64.apk) to your handheld. Open it to install and allow that download app to install APKs if Android asks.
+2. Open **Might and Magic 7D** once to let Android create its storage folder, then close it. A missing-game-data message is expected on a fresh install.
+3. Connect the handheld to your PC over USB and choose **File transfer**. From your installed PC game folder, copy **Anims**, **DATA**, **Music**, and **SOUNDS** directly into `Internal shared storage/Android/data/org.openenroth.handheld/files/`.
+4. Enable the lower display and launch **Might and Magic 7D** again.
 
-   ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\android\install-handheld.ps1" -GamePath "C:\GOG Games\Might and Magic 7" -Apk "C:\Downloads\Might-and-Magic-7D-0.2.0-arm64.apk"
-   ```
-
-4. Enable the lower display and launch **Might and Magic 7D** on the upper display.
+This method uses ordinary USB file transfer. If your device hides `Android/data` from your PC, use the [optional USB-debugging installer](HANDHELD.md#optional-windows-installer-usb-debugging).
 
 See the [detailed setup guide](HANDHELD.md) for file locations, save import and backup, controls, and source builds. Submit Duo-specific bugs to this repository. Upstream development information is in [HACKING.md](HACKING.md).
 
