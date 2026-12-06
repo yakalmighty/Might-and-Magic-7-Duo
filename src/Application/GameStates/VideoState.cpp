@@ -13,6 +13,7 @@ VideoState::VideoState(VideoState::Type type, std::string_view videoFileName) : 
 
 FsmAction VideoState::enter() {
     _skipVideo = false;
+    _skipOpening = false;
     _previousScreenType = current_screen_type;
 
     if (engine->config->debug.NoVideo.value() ||
@@ -42,6 +43,9 @@ FsmAction VideoState::enter() {
 }
 
 FsmAction VideoState::update() {
+    if (_skipOpening)
+        return FsmAction::transition("skipOpening");
+
     if (!_movie || _skipVideo)
         return FsmAction::transition("videoEnd");
 
@@ -72,4 +76,12 @@ bool VideoState::keyPressEvent(const PlatformKeyEvent *event) {
         return true;
     }
     return false;
+}
+
+bool VideoState::gamepadKeyPressEvent(const PlatformGamepadKeyEvent *event) {
+    if (event->key != PlatformKey::KEY_GAMEPAD_A && event->key != PlatformKey::KEY_GAMEPAD_B)
+        return false;
+
+    _skipOpening = true;
+    return true;
 }

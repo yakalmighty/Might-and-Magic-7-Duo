@@ -8,7 +8,7 @@
 
 ## Install the APK and copy your files
 
-1. Download and install the [ARM64 APK](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/download/v0.2.3/Might-and-Magic-7D-0.2.3-arm64.apk) on the handheld. Allow the browser or file manager to install the APK if Android asks.
+1. Download and install the [ARM64 APK](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/download/v0.2.4/Might-and-Magic-7D-0.2.4-arm64.apk) on the handheld. Allow the browser or file manager to install the APK if Android asks.
 2. Open **Might and Magic 7D**. If game files are missing, the app opens setup instead of starting the game.
 3. Connect the unlocked handheld to your PC and choose **File transfer** in the Android USB notification. On your PC, open the installed *Might and Magic VII* directory and copy the four folders below, including their files, into one folder such as `Games/MM7` on either internal storage or an SD card.
 
@@ -17,7 +17,8 @@
    ├── Anims/
    ├── DATA/
    ├── Music/
-   └── SOUNDS/
+   ├── SOUNDS/
+   └── Saves/    (optional, for PC save import)
    ```
 
 4. Tap **Locate game folder**, browse to the parent folder (`MM7` in this example), tap **Use this folder**, and allow access. If Play remains disabled, check that you selected the parent that contains all four folders and that the transfer finished. The game reads the original files in place.
@@ -30,12 +31,12 @@ For automatic detection, you can instead copy the four folders directly into `An
 This method needs PowerShell and [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) with `adb` on PATH.
 
 1. Install the GOG game. Locate the installed folder containing `Anims`, `DATA`, `Music`, and `SOUNDS`. Point the installer at this folder.
-2. Download the `Might-and-Magic-7D-0.2.3-arm64.apk` and the source ZIP from the [release page](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/tag/v0.2.3). Extract the source ZIP to get the installer script.
+2. Download the `Might-and-Magic-7D-0.2.4-arm64.apk` and the source ZIP from the [release page](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/tag/v0.2.4). Extract the source ZIP to get the installer script.
 3. Enable Developer options and **USB debugging** on the handheld. Connect it, unlock it, then accept **Allow USB debugging**. USB **File transfer** can remain the selected mode. Run `adb devices` and check that the handheld is listed as `device`.
 4. Open PowerShell in the extracted source folder and run this command with your own paths.
 
    ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\android\install-handheld.ps1" -GamePath "C:\GOG Games\Might and Magic 7" -Apk "C:\Downloads\Might-and-Magic-7D-0.2.3-arm64.apk"
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\android\install-handheld.ps1" -GamePath "C:\GOG Games\Might and Magic 7" -Apk "C:\Downloads\Might-and-Magic-7D-0.2.4-arm64.apk"
    ```
 
    The execution-policy flag applies to that PowerShell invocation. Use `-DeviceSerial` if more than one Android device is attached, or `-CheckOnly` to validate a GOG folder before installing. The script installs the APK, normalizes resource filenames to lowercase, copies the files into private app storage, verifies their sizes, and launches the game.
@@ -43,26 +44,20 @@ This method needs PowerShell and [Android SDK Platform-Tools](https://developer.
 
 ## Back up and import PC saves
 
-**Back up first.** The package ID is `org.openenroth.handheld`. The app keeps saves in `files/.openenroth/saves` relative to its private data folder. Android's Files app and normal USB file browsing generally cannot write to that path. These examples use the beta APK's `run-as` access.
+1. Copy **Saves** from the installed PC game into the same handheld folder as **Anims**, **DATA**, **Music**, and **SOUNDS**. Keep the `.mm7` files directly inside **Saves**. This works with a folder chosen in setup or the default Android game-data folder.
+2. Fully close and reopen Might and Magic 7D. Choose **Load** at the title screen. The menu displays the title stored inside each save.
 
-To back up the save folder, run the binary redirect from **Command Prompt** (`cmd.exe`). Older PowerShell versions can corrupt binary streams redirected with `>`.
+The game imports each distinct save as a separate copy in its private storage. PC autosaves and quicksaves appear under **Load** alongside your other saves. Existing Android saves keep their slots, and your original PC files stay in **Saves**.
+
+To back up the Android saves directory with the optional USB debugging setup, run this command from **Command Prompt** (`cmd.exe`).
 
 ```cmd
 adb exec-out run-as org.openenroth.handheld tar -C files/.openenroth -cf - saves > mm7-duo-saves.tar
 ```
 
-To import a PC save, locate its `.mm7` file in the Windows game's `Saves` folder. Pick a unique destination name, such as `pc-save001.mm7`. Repeat for other files, choosing a different name each time. PC autosaves and quicksaves can also be imported under a `pc-` name and opened through **Load Game**.
-
-```powershell
-adb shell run-as org.openenroth.handheld mkdir -p files/.openenroth/saves
-adb push "C:\GOG Games\Might and Magic 7\Saves\save001.mm7" /data/local/tmp/mm7-duo-import.mm7
-adb shell 'run-as org.openenroth.handheld sh -c "set -C; cat > files/.openenroth/saves/pc-save001.mm7" < /data/local/tmp/mm7-duo-import.mm7'
-adb shell rm /data/local/tmp/mm7-duo-import.mm7
-```
-
-The example refuses to overwrite an existing destination. Close and reopen the **Load Game** menu so it refreshes the list. The menu usually shows the title stored inside the save rather than the filename.
-
 ## Controls and lower-screen tabs
+
+Press **A** or **B** during the opening movies to skip to the title menu.
 
 | Control | Default gameplay action |
 | --- | --- |
@@ -101,7 +96,7 @@ Install a newer beta over the existing app when the signature matches. Keep a sa
 Install Git, JDK 17, Android SDK Platform-Tools and the Android SDK Command-line Tools. Set `JAVA_HOME` and `ANDROID_HOME`. Use the version tag and pinned submodules. The source archive from Releases does not contain submodule contents, so use Git for native builds.
 
 ```sh
-git clone --branch v0.2.3 --recurse-submodules https://github.com/yakalmighty/Might-and-Magic-7-Duo.git
+git clone --branch v0.2.4 --recurse-submodules https://github.com/yakalmighty/Might-and-Magic-7-Duo.git
 cd Might-and-Magic-7-Duo
 sdkmanager "platforms;android-31" "build-tools;30.0.3" "ndk;28.1.13356709" "cmake;3.31.6" "platform-tools"
 bash android/build-handheld.sh

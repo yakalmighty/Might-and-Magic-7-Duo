@@ -124,9 +124,11 @@ void GameStarter::initialize() {
         MM_INFO("Using data path '{}'.", _options.dataPath);
     }
 
-    // Migrate saves if needed. We don't migrate anything else.
-    if (!useSelectedFolder && !_options.ramFsUserData && _options.dataPath.normalized() != _options.userPath.normalized())
+#ifndef __ANDROID__
+    // Android imports copied saves before starting the engine.
+    if (!_options.ramFsUserData && _options.dataPath.normalized() != _options.userPath.normalized())
         migrateSaves();
+#endif
 
     // Create platform.
     if (_options.headless) {

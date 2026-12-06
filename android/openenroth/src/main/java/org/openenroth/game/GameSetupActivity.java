@@ -75,7 +75,12 @@ public final class GameSetupActivity extends Activity {
         addText(content, "If Android/data is hidden, or you prefer a different location, create a folder such as Games/MM7 "
                 + "in internal storage or on the SD card. Copy Anims, DATA, Music, and SOUNDS into it. "
                 + "Tap Locate game folder, choose the parent folder that contains all four folders, and tap Use this folder. "
-                + "The game reads those files where they are. It keeps saves separately.", 17, false);
+                + "The game reads those files where they are.", 17, false);
+        addText(content, "Import PC saves", 22, true);
+        addText(content, "Copy your PC Saves folder next to Anims, DATA, Music, and SOUNDS. "
+                + "Keep the .mm7 files directly inside Saves. Fully close and reopen the game, then select Load. "
+                + "Imports are copied to Android save storage and keep your existing saves.", 17, false);
+        addText(content, "Press A or B during the opening movies to go straight to the title menu.", 17, false);
         checkFiles(!fromGame && state == null && GameDataFolder.selection(this) != null);
     }
 

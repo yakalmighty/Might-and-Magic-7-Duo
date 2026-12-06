@@ -7,10 +7,16 @@ import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
+import android.util.Log;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -130,6 +136,74 @@ final class GameDataFolder {
             }
         }
         return result;
+    }
+
+    static synchronized void importSaves(Context context, Uri tree, File folder) {
+        File destination = new File(context.getFilesDir(), ".openenroth/saves");
+        try {
+            if (tree != null) {
+                Entry saves = children(context, tree, DocumentsContract.getTreeDocumentId(tree)).get("saves");
+                if (saves == null || saves.size >= 0) return;
+                for (Entry entry : children(context, tree, DocumentsContract.getDocumentId(saves.uri)).values()) {
+                    if (entry.size >= 0 && isSave(entry.name)) {
+                        importSave(destination, entry.name, () -> context.getContentResolver().openInputStream(entry.uri));
+                    }
+                }
+            } else if (folder != null) {
+                File[] saveFolders = folder.listFiles(file -> file.isDirectory() && file.getName().equalsIgnoreCase("saves"));
+                if (saveFolders == null) return;
+                for (File saveFolder : saveFolders) {
+                    File[] saves = saveFolder.listFiles(file -> file.isFile() && isSave(file.getName()));
+                    if (saves == null) continue;
+                    for (File save : saves) {
+                        importSave(destination, save.getName(), () -> new FileInputStream(save));
+                    }
+                }
+            }
+        } catch (IOException | RuntimeException exception) {
+            Log.w("MightAndMagic7D", "Could not list PC saves", exception);
+        }
+    }
+
+    private static boolean isSave(String name) {
+        return name.length() > 4 && name.toLowerCase(Locale.ROOT).endsWith(".mm7");
+    }
+
+    @FunctionalInterface
+    private interface SaveStream {
+        InputStream open() throws IOException;
+    }
+
+    private static void importSave(File destination, String name, SaveStream source) {
+        File temporary = null;
+        try (InputStream input = source.open()) {
+            if (input == null) throw new IOException("Android could not open the save");
+            if (!destination.isDirectory() && !destination.mkdirs() && !destination.isDirectory()) {
+                throw new IOException("Could not create the Android saves folder");
+            }
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            DigestInputStream contents = new DigestInputStream(input, digest);
+            temporary = File.createTempFile(".pc-save-", ".tmp", destination);
+            try (FileOutputStream output = new FileOutputStream(temporary)) {
+                byte[] buffer = new byte[64 * 1024];
+                int count;
+                while ((count = contents.read(buffer)) != -1) output.write(buffer, 0, count);
+                output.getFD().sync();
+            }
+            if (temporary.length() == 0) throw new IOException("Save is empty");
+            StringBuilder hash = new StringBuilder(64);
+            for (byte value : digest.digest()) hash.append(Character.forDigit((value & 0xff) >> 4, 16))
+                    .append(Character.forDigit(value & 0xf, 16));
+            File imported = new File(destination, "pc-" + hash + ".mm7");
+            if (imported.exists()) return;
+            // Publish the complete copy before the native game opens the saves directory.
+            if (!temporary.renameTo(imported)) throw new IOException("Could not finish copying the save");
+            Log.i("MightAndMagic7D", "Imported PC save " + name);
+        } catch (IOException | NoSuchAlgorithmException | RuntimeException exception) {
+            Log.w("MightAndMagic7D", "Could not import " + name, exception);
+        } finally {
+            if (temporary != null) temporary.delete();
+        }
     }
 
     String[] nativeEntries() {

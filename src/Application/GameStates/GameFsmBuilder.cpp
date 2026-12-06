@@ -28,15 +28,19 @@ void GameFsmBuilder::_buildIntroVideoSequence(FsmBuilder &builder) {
 
     .state<VideoState>("3DOVideo", VideoState::VIDEO_LOGO, "3dologo")
         .on("videoEnd").jumpTo("NWCVideo")
+        .on("skipOpening").jumpTo("LoadStep2")
 
     .state<VideoState>("NWCVideo", VideoState::VIDEO_LOGO, "new world logo")
         .on("videoEnd").jumpTo("JVCVideo")
+        .on("skipOpening").jumpTo("LoadStep2")
 
     .state<VideoState>("JVCVideo", VideoState::VIDEO_LOGO, "jvc")
         .on("videoEnd").jumpTo("IntroVideo")
+        .on("skipOpening").jumpTo("LoadStep2")
 
     .state<VideoState>("IntroVideo", VideoState::VIDEO_INTRO, "Intro")
         .on("videoEnd").jumpTo("LoadStep2")
+        .on("skipOpening").jumpTo("LoadStep2")
 
     .state<LoadStep2State>("LoadStep2")
         .on("done").jumpTo("MainMenu");
