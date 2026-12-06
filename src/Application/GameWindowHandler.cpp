@@ -627,6 +627,9 @@ bool GameWindowHandler::gamepadKeyPressEvent(const PlatformGamepadKeyEvent *even
         if (event->key == PlatformKey::KEY_GAMEPAD_B && saveLoad->cancelHandheldName())
             return true;
     }
+    if (event->key == PlatformKey::KEY_GAMEPAD_B && GUIWindow_MainMenu::handheldMainMenu())
+        return true;
+
     if (event->key == PlatformKey::KEY_GAMEPAD_A) {
         if (auto *spellbook = GUIWindow_Spellbook::handheldSpellbook()) {
             spellbook->activateHandheldFocus();
