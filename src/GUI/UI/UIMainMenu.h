@@ -35,7 +35,8 @@ class GUIWindow_MainMenu : public GUIWindow {
 #ifdef __ANDROID__
  private:
     int _handheldSelection = 0;
-    bool _donationSelected = false;
+    enum class SideAction { None, Updates, Donation };
+    SideAction _sideAction = SideAction::None;
     bool _usingHandheldNavigation = false;
 #endif
 };

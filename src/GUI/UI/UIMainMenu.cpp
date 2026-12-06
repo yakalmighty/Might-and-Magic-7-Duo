@@ -28,11 +28,13 @@ namespace {
 constexpr int mainMenuVisible = 1;
 constexpr int donationSelected = 2;
 constexpr int donationRequested = 4;
+constexpr int updatesSelected = 8;
+constexpr int updatesRequested = 16;
 std::atomic<int> mainMenuState = 0;
 }
 
 extern "C" JNIEXPORT jint JNICALL Java_org_openenroth_game_OpenEnroth_readMainMenuState(JNIEnv *, jclass) {
-    return mainMenuState.fetch_and(~donationRequested);
+    return mainMenuState.fetch_and(~(donationRequested | updatesRequested));
 }
 
 GUIWindow_MainMenu *GUIWindow_MainMenu::handheldMainMenu() {
@@ -47,21 +49,30 @@ GUIWindow_MainMenu *GUIWindow_MainMenu::handheldMainMenu() {
 
 void GUIWindow_MainMenu::moveHandheldHighlight(Pointi direction) {
     _usingHandheldNavigation = true;
-    if (direction.x != 0) {
-        _donationSelected = direction.x < 0;
+    if (direction.x < 0) {
+        if (_sideAction == SideAction::None)
+            _sideAction = SideAction::Updates;
+    } else if (direction.x > 0) {
+        _sideAction = SideAction::None;
+    } else if (_sideAction != SideAction::None) {
+        _sideAction = direction.y < 0 ? SideAction::Updates : SideAction::Donation;
     } else {
-        if (!_donationSelected)
-            _handheldSelection = std::clamp(_handheldSelection + direction.y, 0, 3);
-        _donationSelected = false;
+        _handheldSelection = std::clamp(_handheldSelection + direction.y, 0, 3);
     }
-    if (_donationSelected)
+
+    mainMenuState.fetch_and(~(donationSelected | updatesSelected));
+    if (_sideAction == SideAction::Updates)
+        mainMenuState.fetch_or(updatesSelected);
+    if (_sideAction == SideAction::Donation)
         mainMenuState.fetch_or(donationSelected);
-    else
-        mainMenuState.fetch_and(~donationSelected);
 }
 
 void GUIWindow_MainMenu::selectHandheldOption() {
-    if (_donationSelected) {
+    if (_sideAction == SideAction::Updates) {
+        mainMenuState.fetch_or(updatesRequested);
+        return;
+    }
+    if (_sideAction == SideAction::Donation) {
         mainMenuState.fetch_or(donationRequested);
         return;
     }
@@ -106,7 +117,7 @@ void GUIWindow_MainMenu::Update() {
     Pointi pt = mouse->position();
 #ifdef __ANDROID__
     if (_usingHandheldNavigation) {
-        if (_donationSelected)
+        if (_sideAction != SideAction::None)
             return;
         GUIButton *buttons[] = {pBtnNew, pBtnLoad, pBtnCredits, pBtnExit};
         pt = buttons[_handheldSelection]->rect.center();

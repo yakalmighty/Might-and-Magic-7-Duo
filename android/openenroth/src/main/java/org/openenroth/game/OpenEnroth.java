@@ -74,6 +74,8 @@ public class OpenEnroth extends SDLActivity implements DisplayManager.DisplayLis
     private Bitmap deckTheme;
     private int deckThemeVersion;
     private ImageButton donationButton;
+    private Button updatesButton;
+    private GameUpdater updater;
     private boolean resumed;
     private boolean cameraInputSeen;
     private static final int HUD_WIDTH = 480;
@@ -126,6 +128,8 @@ public class OpenEnroth extends SDLActivity implements DisplayManager.DisplayLis
     private static final int MAIN_MENU_VISIBLE = 1;
     private static final int DONATION_SELECTED = 2;
     private static final int DONATION_REQUESTED = 4;
+    private static final int UPDATES_SELECTED = 8;
+    private static final int UPDATES_REQUESTED = 16;
     private static native int readMainMenuState();
     private static native String[] readPartyCreation(int previousVersion);
     private static native int[] readPartyCreationPortrait(int session, int face);
@@ -188,6 +192,7 @@ public class OpenEnroth extends SDLActivity implements DisplayManager.DisplayLis
         if (!mBrokenLibraries) {
             setHandheldBindings(controllerBindings);
             addDonationButton();
+            addUpdatesButton();
         }
         displays = (DisplayManager) getSystemService(DISPLAY_SERVICE);
     }
@@ -199,7 +204,8 @@ public class OpenEnroth extends SDLActivity implements DisplayManager.DisplayLis
         displays.registerDisplayListener(this, ui);
         refreshDeck();
         if (donationButton != null) {
-            ui.post(updateDonationButton);
+            ui.post(updateTitleActions);
+            updater.onResume();
         }
     }
 
@@ -207,13 +213,13 @@ public class OpenEnroth extends SDLActivity implements DisplayManager.DisplayLis
     protected void onPause() {
         finishTouchAim();
         resumed = false;
-        ui.removeCallbacks(updateDonationButton);
+        ui.removeCallbacks(updateTitleActions);
         displays.unregisterDisplayListener(this);
         closeDeck();
         super.onPause();
     }
 
-    private final Runnable updateDonationButton = new Runnable() {
+    private final Runnable updateTitleActions = new Runnable() {
         @Override
         public void run() {
             int state = readMainMenuState();
@@ -224,8 +230,17 @@ public class OpenEnroth extends SDLActivity implements DisplayManager.DisplayLis
                 donationButton.setSelected(selected);
                 donationButton.setBackground(tile(OpenEnroth.this, selected ? 0xff65502e : 0xff2d3737));
             }
+            updatesButton.setVisibility(visible ? View.VISIBLE : View.GONE);
+            boolean updatesFocused = (state & UPDATES_SELECTED) != 0;
+            if (updatesFocused != updatesButton.isSelected()) {
+                updatesButton.setSelected(updatesFocused);
+                updatesButton.setBackground(tile(OpenEnroth.this, updatesFocused ? 0xff65502e : 0xff2d3737));
+            }
             if (visible && (state & DONATION_REQUESTED) != 0) {
                 openDonationPage();
+            }
+            if (visible && (state & UPDATES_REQUESTED) != 0) {
+                updater.check();
             }
             if (resumed) {
                 ui.postDelayed(this, 150);
@@ -247,6 +262,24 @@ public class OpenEnroth extends SDLActivity implements DisplayManager.DisplayLis
         slot.leftMargin = dp(this, 12);
         slot.bottomMargin = dp(this, 12);
         addContentView(donationButton, slot);
+    }
+
+    private void addUpdatesButton() {
+        updater = new GameUpdater(this);
+        updatesButton = new Button(this);
+        updatesButton.setText("Check for updates");
+        updatesButton.setTextColor(0xffffebbd);
+        updatesButton.setTextSize(14);
+        updatesButton.setTypeface(Typeface.SERIF, Typeface.BOLD);
+        updatesButton.setAllCaps(false);
+        updatesButton.setBackground(tile(this, 0xff2d3737));
+        updatesButton.setVisibility(View.GONE);
+        updatesButton.setOnClickListener(view -> updater.check());
+        FrameLayout.LayoutParams slot = new FrameLayout.LayoutParams(
+                dp(this, 152), dp(this, 44), Gravity.BOTTOM | Gravity.LEFT);
+        slot.leftMargin = dp(this, 12);
+        slot.bottomMargin = dp(this, 64);
+        addContentView(updatesButton, slot);
     }
 
     private void openDonationPage() {

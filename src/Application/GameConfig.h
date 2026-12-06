@@ -451,8 +451,14 @@ class GameConfig : public Config {
 
         Int MaxVisibleSectors = {this, "maxvisiblesectors", 10, &ValidateMaxSectors, "Max number of BSP sectors to display."};
 
+#ifdef __ANDROID__
+        // Use a new key so settings saved by older builds keep the original MM7 terrain on upgrade.
+        Bool SeasonsChange = {this, "mm6_seasons", false,
+                              "Apply optional MM6-style seasonal changes to trees and ground."};
+#else
         Bool SeasonsChange = {this, "seasons_change", true,
                               "Allow changing trees/ground depending on current season (originally was only used in MM6)."};
+#endif
 
         Bool Snow = {this, "snow", false,
                      "Snow effect from MM6 (where it was activated by events). Currently it shows every third day in winter."};

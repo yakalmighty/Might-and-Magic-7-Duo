@@ -63,8 +63,8 @@ android {
         }
         minSdkVersion 24
         targetSdkVersion 31
-        versionCode 48
-        versionName "0.2.5"
+        versionCode 49
+        versionName "0.2.6"
         externalNativeBuild {
             if ( System.env['GITHUBARCH'] == "universal" || System.env['GITHUBARCH'] == null) {
                 cmake {
