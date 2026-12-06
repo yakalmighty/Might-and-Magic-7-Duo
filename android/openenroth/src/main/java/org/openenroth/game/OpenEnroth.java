@@ -61,6 +61,15 @@ public class OpenEnroth extends SDLActivity implements DisplayManager.DisplayLis
     private final Set<Integer> heldKeys = new HashSet<>();
     private DisplayManager displays;
     private Presentation deck;
+    private GameDataFolder gameDataFolder;
+
+    public String[] getGameDataEntries() {
+        return gameDataFolder == null ? null : gameDataFolder.nativeEntries();
+    }
+
+    public int openGameDataFile(String path) {
+        return gameDataFolder == null ? -1 : gameDataFolder.open(this, path);
+    }
     private final ArrayList<View> themedPanels = new ArrayList<>();
     private Bitmap deckTheme;
     private int deckThemeVersion;
@@ -148,6 +157,14 @@ public class OpenEnroth extends SDLActivity implements DisplayManager.DisplayLis
 
     @Override
     protected void onCreate(Bundle state) {
+        Uri selectedFolder = GameDataFolder.selection(this);
+        if (selectedFolder != null) {
+            try {
+                gameDataFolder = GameDataFolder.read(this, selectedFolder);
+            } catch (IOException | RuntimeException exception) {
+                android.util.Log.w("MightAndMagic7D", "Saved game folder unavailable", exception);
+            }
+        }
         super.onCreate(state);
         SharedPreferences preferences = getSharedPreferences("controller", MODE_PRIVATE);
         for (int i = 0; i < controllerBindings.length; i++) {
@@ -1014,6 +1031,11 @@ public class OpenEnroth extends SDLActivity implements DisplayManager.DisplayLis
         int gap = dp(context, 3);
         hint.setMargins(gap, gap, gap, gap);
         footer.addView(sticks, hint);
+        addButton(footer, "Game data setup", true).setOnClickListener(view -> {
+            Intent setup = new Intent(this, GameSetupActivity.class);
+            setup.putExtra(GameSetupActivity.SHOW_SETUP, true);
+            startActivity(setup);
+        });
         addButton(footer, "Popup keyboard", true).setOnClickListener(view -> showPopupKeyboard());
         addButton(footer, "Restore defaults", true).setOnClickListener(view -> {
             for (int i = 0; i < controllerBindings.length; i++) {

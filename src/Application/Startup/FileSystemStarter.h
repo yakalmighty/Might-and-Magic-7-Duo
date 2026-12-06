@@ -13,6 +13,7 @@ class FileSystemStarter {
 
     void initUserFs(bool ramFs, PathView path);
     void initDataFs(PathView path, bool pathOverridesBuiltIn);
+    void initDataFs(std::unique_ptr<FileSystem> data, bool pathOverridesBuiltIn);
 
  private:
     std::unique_ptr<FileSystem> _userFs;

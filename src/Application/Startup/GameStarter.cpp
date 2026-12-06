@@ -55,6 +55,10 @@
 
 #include "PathResolver.h"
 
+#ifdef __ANDROID__
+#include "AndroidGameData.h"
+#endif
+
 constexpr std::string_view configName = "openenroth.ini";
 
 GameStarter::GameStarter(GameStarterOptions options): _options(std::move(options)) {
@@ -104,12 +108,24 @@ void GameStarter::initialize() {
 
     // Resolve data path, create data fs.
     // TODO(captainurist): actually move datapath to config?
-    resolveDataPath(_environment.get(), &_options);
-    _fsStarter.initDataFs(_options.dataPath, _config->debug.OverrideBuiltInResources.value());
-    MM_INFO("Using data path '{}'.", _options.dataPath); // Can't use dfs->displayPath("") b/c it'll show "embedded://"...
+    bool useSelectedFolder = false;
+#ifdef __ANDROID__
+    if (_options.dataPath.isEmpty()) {
+        if (auto storage = openAndroidGameData()) {
+            _fsStarter.initDataFs(std::move(storage), _config->debug.OverrideBuiltInResources.value());
+            useSelectedFolder = true;
+            MM_INFO("Using the Android game folder selected in setup.");
+        }
+    }
+#endif
+    if (!useSelectedFolder) {
+        resolveDataPath(_environment.get(), &_options);
+        _fsStarter.initDataFs(_options.dataPath, _config->debug.OverrideBuiltInResources.value());
+        MM_INFO("Using data path '{}'.", _options.dataPath);
+    }
 
     // Migrate saves if needed. We don't migrate anything else.
-    if (!_options.ramFsUserData && _options.dataPath.normalized() != _options.userPath.normalized())
+    if (!useSelectedFolder && !_options.ramFsUserData && _options.dataPath.normalized() != _options.userPath.normalized())
         migrateSaves();
 
     // Create platform.
@@ -125,7 +141,8 @@ void GameStarter::initialize() {
         _environment->setenv("ALSOFT_DRIVERS", "null");
 
     // Can validate the resolved data path now.
-    failOnInvalidPath(_options.dataPath, _platform.get());
+    if (!useSelectedFolder)
+        failOnInvalidPath(_options.dataPath, _platform.get());
 
     // Create application.
     _application = std::make_unique<PlatformApplication>(_platform.get());

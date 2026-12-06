@@ -34,10 +34,14 @@ void FileSystemStarter::initUserFs(bool ramFs, PathView path) {
 }
 
 void FileSystemStarter::initDataFs(PathView path, bool pathOverridesBuiltIn) {
+    initDataFs(std::make_unique<NativeFileSystem>(path), pathOverridesBuiltIn);
+}
+
+void FileSystemStarter::initDataFs(std::unique_ptr<FileSystem> data, bool pathOverridesBuiltIn) {
     assert(dfs == nullptr);
 
     _dataEmbeddedFs = std::make_unique<EmbeddedFileSystem>(cmrc::openenroth::get_filesystem(), "embedded");
-    _dataDirFs = std::make_unique<NativeFileSystem>(path);
+    _dataDirFs = std::move(data);
     _dataDirLowercaseFs = std::make_unique<LowercaseFileSystem>(_dataDirFs.get());
 
     std::vector<const FileSystem *> baseFileSystems = {_dataDirLowercaseFs.get(), _dataEmbeddedFs.get()};

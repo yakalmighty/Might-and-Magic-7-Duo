@@ -14,6 +14,10 @@ set(APPLICATION_STARTUP_HEADERS
         FileSystemStarter.h)
 
 add_library(application_startup STATIC ${APPLICATION_STARTUP_SOURCES} ${APPLICATION_STARTUP_HEADERS})
+if(ANDROID)
+    target_sources(application_startup PRIVATE AndroidGameData.cpp AndroidGameData.h)
+    target_link_libraries(application_startup PRIVATE SDL3::SDL3OE)
+endif()
 target_check_style(application_startup)
 
 target_link_libraries(application_startup
