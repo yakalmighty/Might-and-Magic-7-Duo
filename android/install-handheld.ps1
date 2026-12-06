@@ -35,7 +35,7 @@ if ($CheckOnly) {
 }
 
 if (-not $Apk) {
-    $Apk = Join-Path $PSScriptRoot '..\Might-and-Magic-7D-0.2.2-arm64.apk'
+    $Apk = Join-Path $PSScriptRoot '..\Might-and-Magic-7D-0.2.3-arm64.apk'
     if (-not (Test-Path -LiteralPath $Apk -PathType Leaf)) {
         $Apk = Join-Path $PSScriptRoot '..\MM7-Handheld-arm64.apk'
     }
