@@ -1,6 +1,6 @@
 # Might and Magic 7D
 
-[**Download v0.2.1 for Android ARM64**](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/tag/v0.2.1) · [Setup and troubleshooting](HANDHELD.md) · [Credits and licenses](CREDITS.md)
+[**Download v0.2.2 for Android ARM64**](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/tag/v0.2.2) · [Setup and troubleshooting](HANDHELD.md) · [Credits and licenses](CREDITS.md)
 
 Might and Magic 7D is an unofficial [OpenEnroth](https://github.com/OpenEnroth/OpenEnroth) fork for playing *Might and Magic VII: For Blood and Honor* on dual-screen Android handhelds. This beta was tested on the **Retroid Pocket Duo**. The **AYN Thor** is a target device. Compatibility depends on the firmware exposing the lower panel as an Android secondary display.
 
@@ -18,12 +18,12 @@ This download contains the open-source port. Bring the game data from your own i
 
 ## Install on Android
 
-1. Download the [ARM64 APK](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/download/v0.2.1/Might-and-Magic-7D-0.2.1-arm64.apk) to your handheld. Open it to install and allow that download app to install APKs if Android asks.
-2. Open **Might and Magic 7D** once to let Android create its storage folder, then close it. A missing-game-data message is expected on a fresh install.
-3. Connect the handheld to your PC over USB and choose **File transfer**. From your installed PC game folder, copy **Anims**, **DATA**, **Music**, and **SOUNDS** directly into `Internal shared storage/Android/data/org.openenroth.handheld/files/`.
-4. Enable the lower display and launch **Might and Magic 7D** again.
+1. Download and install the [ARM64 APK](https://github.com/yakalmighty/Might-and-Magic-7-Duo/releases/download/v0.2.2/Might-and-Magic-7D-0.2.2-arm64.apk). Open the app to see the setup instructions if it cannot find your game files.
+2. Connect your handheld to your PC and choose **File transfer**. Copy **Anims**, **DATA**, **Music**, and **SOUNDS** from your installed PC copy into one folder on the handheld or SD card, such as `Games/MM7`.
+3. Tap **Locate game folder**, select the parent folder that contains those four folders, and grant access. The game remembers the location and reads the files in place.
+4. Enable the lower display and select **Play**.
 
-This method uses ordinary USB file transfer. If your device hides `Android/data` from your PC, use the [optional USB-debugging installer](HANDHELD.md#optional-windows-installer-usb-debugging).
+You can also put the four folders in the default Android game-data path or use the optional USB-debugging installer. Both are covered in the setup guide.
 
 See the [detailed setup guide](HANDHELD.md) for file locations, save import and backup, controls, and source builds. Submit Duo-specific bugs to this repository. Upstream development information is in [HACKING.md](HACKING.md).
 
